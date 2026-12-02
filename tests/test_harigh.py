@@ -167,3 +167,9 @@ def test_code_head_read_as_brand():
          "toman": 1690000, "file": "t.jpg"}
     out = m.match([r], [dict(o) for o in TESLA], use_model=False)["rows"][0]
     assert out["model"] == "SB-110" and out["status"] == "green" and out["offers"][0]["offer_id"] == 35
+
+
+def test_same_row_with_persian_and_latin_digits():
+    a = _row("T 12", "اسپری دود", 699000, "a.jpg"); a.update(price="۶.۹۹۰.۰۰۰", toman=None, unit="")
+    b = _row("T 12", "اسپری دود", 699000, "b.jpg"); b.update(price="6990000", unit="rial")
+    assert len(m.match([a, b], [dict(o) for o in OFFERS], use_model=False)["rows"]) == 1

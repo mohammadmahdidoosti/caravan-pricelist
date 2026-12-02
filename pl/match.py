@@ -586,7 +586,8 @@ def _dedupe_rows(rows: list[dict]) -> list[dict]:
     seen: dict = {}
     out: list[dict] = []
     for r in rows:
-        sig = (norm_text(r.get("name") or ""), str(r.get("toman") or r.get("price") or ""))
+        # the price as digits: «۶.۹۹۰.۰۰۰» and «6990000» are the same price read twice
+        sig = (norm_text(r.get("name") or ""), re.sub(r"\D", "", str(r.get("price") or r.get("toman") or "").translate(FA_DIGITS)))
         if not sig[0] or not sig[1]:
             out.append(r)
             continue
