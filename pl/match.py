@@ -156,7 +156,7 @@ def _word_guard(out: list[dict], by_id: dict, offers: list[dict]) -> None:
     from collections import Counter
     seen = Counter(w for o in offers for w in set(norm_text(o.get("name", "")).split()))
     for res in out:
-        if not res["offers"] or res.get("how") in ("memory", "model"):
+        if not res["offers"] or res.get("how") in ("memory", "model", "model_typo"):   # model_typo is a yellow choice already
             continue
         o = by_id.get(str(res["offers"][0].get("offer_id")))
         if not o:
