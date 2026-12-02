@@ -288,6 +288,10 @@ def _same_maker(row: dict, offers: list[dict], brands: dict) -> list[dict]:
     mine = {b for b in mine if not any(b != m and b in m for m in mine)}
     if not mine:
         return offers
+    # (2 Dec) «sens» in the row is «سنس» in the product's brand: one maker in two scripts
+    latin = lambda x: bool(re.fullmatch(r"[a-z0-9 \-]+", x))
+    mine |= {b for b in brands["all"] for m in list(mine)
+             if latin(b) != latin(m) and " " not in b + m and _same_brand_text(b, m)}
     return [o for o in offers if o.get("_mk", set()) & mine]
 
 

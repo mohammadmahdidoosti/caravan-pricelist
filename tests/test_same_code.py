@@ -117,3 +117,11 @@ def test_an_empty_reading_never_replaces_a_real_one():
     good = [{"model": "A-1", "price": "1"}] * 10
     assert _failed_after([("m", good), ("m", None)]) and _failed_after([("m", good), ("m", good[:3])])
     assert not _failed_after([("m", good), ("m", good[:8])])
+
+
+def test_a_maker_in_latin_finds_its_products_in_persian():
+    offs = [{"offer_id": 1, "name": "مرکز کنترل ۲۴ زون سری MC5 مدل 24-Zone برند سنس", "sku": "", "toman": 41509000, "brand": "سنس"},
+            {"offer_id": 2, "name": "دتکتور دودی اپتیکال SENS سنس مدل S6-CSD-200", "sku": "", "toman": 1500000, "brand": "سنس"},
+            {"offer_id": 3, "name": "دتکتور تسلا مدل SD", "sku": "", "toman": 1, "brand": "تسلا"}]
+    r = m.match([_row("24-Zone", "مرکز کنترل ۲۴ زون سری MC5", 35500000, "sens")], offs, use_model=False)["rows"][0]
+    assert r["status"] == "green" and r["offers"][0]["offer_id"] == 1
