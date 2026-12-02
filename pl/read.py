@@ -21,7 +21,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from . import llm
-from .text import FA_DIGITS, list_date_rank, model_key, page_nums, row_key, to_toman
+from .text import FA_DIGITS, list_date_rank, model_key, name_key, norm_text, page_nums, row_key, to_toman
 
 log = logging.getLogger(__name__)
 
@@ -737,9 +737,11 @@ def _page_rows(answers: list, label: str) -> list[dict]:
             # the same row from two overlapping strips, its code read once with and once without «(ABS)»; rows of
             # ONE strip with the same price are real variants (DZ-SIF95 (R) and (W)) and all stay
             k2 = (model_key(re.sub(r"\(.*?\)", "", r.get("model", ""))), _digits(r.get("price")))
-            if (k and k in seen) or (k2[0] and k2[1] and k2 in before):
+            # (2 Dec) one code, several prices: «S2-200» smoke / heat / multi are four products, not one row read 4x
+            k1 = (k, _digits(r.get("price")))
+            if (k and k1 in seen) or (k2[0] and k2[1] and k2 in before):
                 continue
-            seen.add(k)
+            seen.add(k1)
             here.add(k2)
             rows.append(r)
         before |= here
@@ -799,13 +801,14 @@ def bad_rows(rows: list[dict]) -> int:
     return sum(1 for r in rows if r.get("check"))
 
 
-def _prices_by_key(rows) -> dict[str, str]:
-    out = {}
+def _prices_by_key(rows) -> dict[str, set]:
+    """Every price read for a code (one code may be several products: S2-200 smoke, heat, multi)."""
+    out: dict[str, set] = {}
     for r in rows or []:
         k = model_key(r.get("model"))
         d = _digits(r.get("price"))
         if len(k) >= 3 and d:
-            out.setdefault(k, d)
+            out.setdefault(k, set()).add(d)
     return out
 
 
@@ -818,8 +821,7 @@ def vote(pg: dict) -> list[dict]:
         r.pop("check", None)
     earlier = [_prices_by_key(x[1]) for x in pg["readings"][:-1]]
     k_rows = pg.get("check") or {}
-    earlier.append({model_key(x.get("model")): _digits(x.get("price")) for x in k_rows.get("rows", [])
-                    if isinstance(x, dict) and len(model_key(x.get("model"))) >= 3 and _digits(x.get("price"))})
+    earlier.append(_prices_by_key([x for x in k_rows.get("rows", []) if isinstance(x, dict)]))
     digit_check(rows)
     last = len(pg["readings"]) >= len(ladder())
     for r in rows:
@@ -828,7 +830,7 @@ def vote(pg: dict) -> list[dict]:
         k, d = model_key(r.get("model")), _digits(r.get("price"))
         if len(k) < 3 or not d:
             continue
-        others = [e[k] for e in earlier if e.get(k)]
+        others = set().union(*[e[k] for e in earlier if e.get(k)]) if any(e.get(k) for e in earlier) else set()
         if others and d not in others:
             r["check"] = ("خواندن‌های مختلف قیمت را یکی نخواندند (" + "، ".join(sorted(set(others))) + ")؛ بررسی کنید"
                           if last else "خواندن‌ها یکی نبود")
@@ -1093,6 +1095,17 @@ def settle_brands(rows: list[dict]) -> list[dict]:
     return rows
 
 
+def _other_product(a: dict, b: dict) -> bool:
+    """Two rows of one code are two products when their prices differ and their names or makers differ too (one
+    product read twice keeps its name; one product in two lists keeps its name and may change its price)."""
+    if not a.get("toman") or not b.get("toman") or a["toman"] == b["toman"]:
+        return False
+    if a.get("list_date") != b.get("list_date"):
+        return False                                     # an older list's price of the same product
+    ba, bb = norm_text(a.get("brand") or ""), norm_text(b.get("brand") or "")
+    return (ba and bb and ba != bb) or norm_text(a.get("name") or "") != norm_text(b.get("name") or "")
+
+
 def merge(rows: list[dict], unit_hint: str = "auto") -> list[dict]:
     """One row per model (or per name); the newest list's price wins, a different price on the same date is noted."""
     by: dict[str, dict] = {}
@@ -1124,6 +1137,11 @@ def merge(rows: list[dict], unit_hint: str = "auto") -> list[dict]:
                "vat": r.get("vat", ""), "list_date": r.get("list_date", ""), "file": r.get("file", ""),
                "note": "؛ ".join(notes)}
         old = by.get(k)
+        if old is not None and _other_product(old, row):
+            # (2 Dec) one code, another product: «S2-200 دتکتور دودی» and «S2-200 دتکتور حرارتی», «8-Zone» of Alerti
+            # and of MC5. Each keeps its own row under a key that stays the same on every reading.
+            k = row["key"] = f"{k}~{name_key(row['name'] + ' ' + row['brand'])[1:7]}"
+            old = by.get(k)
         if old is None:
             by[k] = row
             continue

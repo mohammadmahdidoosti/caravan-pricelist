@@ -125,7 +125,7 @@ def _brand_guard(out: list[dict], by_id: dict) -> None:
         if other:
             note = f"برند کالای پیشنهادی ({other}) با برند لیست فرق دارد؛ بررسی کنید"
         elif res["status"] == "green" and res.get("how") == "name":
-            k = res.get("key", "")
+            k = res.get("key", "").split("~")[0]
             if k and not k.startswith("N") and not weak_key(k) and not contains_model(o["_hay"], k):
                 note = "کد مدل لیست در نام کالای سایت نیست؛ بررسی کنید"
         if not note:
@@ -581,7 +581,7 @@ def _dedupe_rows(rows: list[dict]) -> list[dict]:
     «TS -100 — تلفن کننده …» at the same price are one row. A row is dropped when another row has the same name and the
     same price, and the dropped one has no code of its own (or the very same code)."""
     def strong(r: dict) -> bool:
-        k = str(r.get("key") or "")
+        k = str(r.get("key") or "").split("~")[0]
         return bool(k) and not k.startswith("N") and not weak_key(k)
     seen: dict = {}
     out: list[dict] = []
@@ -629,9 +629,9 @@ def match(rows: list[dict], offers: list[dict], aliases: dict | None = None, big
     for r in rows:
         offers = _same_maker(r, all_offers, brands)
         res = {**r, "status": "new", "how": "", "offers": [], "cands": []}
-        k = r["key"]
-        if k in aliases and str(aliases[k]) in by_id:
-            res.update(status="green", how="memory", offers=[_brief(by_id[str(aliases[k])])])
+        k = r["key"].split("~")[0]                       # «S2-200~A1B2C3»: the code, for finding it in the site
+        if r["key"] in aliases and str(aliases[r["key"]]) in by_id:
+            res.update(status="green", how="memory", offers=[_brief(by_id[str(aliases[r["key"]])])])
         elif not k.startswith("N") and not weak_key(k):
             hits = _by_brand(r, [o for o in offers if contains_model(o["_hay"], k)])
             if len(hits) > 1:
@@ -687,6 +687,7 @@ def match(rows: list[dict], offers: list[dict], aliases: dict | None = None, big
 
     offers = all_offers
     _page_settle(out, by_id, all_offers)
+    _one_offer_one_row(out, by_id)
     _brand_guard(out, by_id)
     _word_guard(out, by_id, offers)
     _infer_units(out)
@@ -698,6 +699,7 @@ def match(rows: list[dict], offers: list[dict], aliases: dict | None = None, big
             pct = (res["toman"] - float(o["toman"])) / float(o["toman"]) * 100
             res["change_pct"] = round(pct, 1)
             res["big"] = abs(pct) > big_pct
+    _far_price(out, by_id)
     for res in out:                                      # keep the answer small: a sure row needs no choices
         res["cands"] = [] if res["status"] == "green" else res["cands"][:5]
     counts = {s: sum(1 for r in out if r["status"] == s) for s in ("green", "yellow", "new")}
@@ -705,6 +707,60 @@ def match(rows: list[dict], offers: list[dict], aliases: dict | None = None, big
         for k in ("_wn", "_hay", "_nb", "_nn", "_mk"):
             o.pop(k, None)
     return {"rows": out, "counts": counts, "usd": round(usd, 4)}
+
+
+def _one_offer_one_row(out: list[dict], by_id: dict) -> None:
+    """(2 Dec) Rows of one code that are different products (S2-200 smoke / heat / multi) all find the site's one
+    S2-200. The product goes to the row whose name and price fit it best; the others are new products."""
+    by: dict = {}
+    for r in out:
+        if r["offers"] and r.get("how") != "memory":
+            by.setdefault(str(r["offers"][0].get("offer_id")), []).append(r)
+    for oid, rs in by.items():
+        if len(rs) < 2 or len({str(r.get("key") or "").split("~")[0] for r in rs}) > 1:
+            continue
+        o = by_id.get(oid)
+        if o is None:
+            continue
+        ow = set(norm_text(o.get("name", "")).split())
+        t = float(o.get("toman") or 0)
+        def fit(r: dict) -> tuple:
+            rw = set(norm_text(r.get("name") or "").split())
+            far = abs(math.log(r["toman"] / t)) if t and r.get("toman") else 9e9
+            return (-len(rw & ow), far)
+        keep = min(rs, key=fit)
+        for r in rs:
+            if r is keep:
+                continue
+            r["cands"] = r["offers"][:1]
+            r["note"] = "؛ ".join(x for x in (r.get("note") or "", f"هم‌کد با «{o.get('name', '')}» ولی کالای دیگری است؛ کالای جدید") if x)
+            r.update(status="new", how="same_code_other", offers=[])
+
+
+FAR_PCT = 50.0      # a guess (not a code match) this far from the catalog's price is another product
+FAR_NO_CODE = 100.0
+
+
+def _far_price(out: list[dict], by_id: dict) -> None:
+    """(2 Dec, حریق نجات) The catalog is the price's reference. A row matched by its NAME (not by its code, not by a
+    person) whose price is far from the site's is another product: «SB-Revenant آژیر فلاشر ۲۴ ولت» 2,090,000 is not
+    «آژیر فلاشر تسلا» at +76%, «RL-Revenant چراغ ریموت» 399,000 is not «چراغ ریموت تسلا» at +136%. It becomes new
+    (a draft at the catalog's price), and the old guess stays as a choice."""
+    for r in out:
+        pct = r.get("change_pct")
+        if pct is None or r.get("how") in ("memory", "model", "short_code", "model_typo") or not r["offers"]:
+            continue
+        o = by_id.get(str(r["offers"][0].get("offer_id")))
+        code = str(r.get("key") or "").split("~")[0]
+        if code.startswith("N") and len(model_key(r.get("model") or "")) >= 4:
+            code = model_key(r.get("model") or "")       # «SB-Revenant»: a code with no digit is still a code
+        has_code = bool(code) and not code.startswith("N") and not weak_key(code)
+        other_code = has_code and o is not None and not contains_model(o["_hay"], code)
+        if (other_code and abs(pct) > FAR_PCT) or (not has_code and abs(pct) > FAR_NO_CODE):
+            r["cands"] = (r["offers"] + [c for c in r["cands"] if c.get("offer_id") != r["offers"][0].get("offer_id")])[:5]
+            r["note"] = "؛ ".join(x for x in (r.get("note") or "",
+                                               f"قیمت کاتالوگ {pct:+.0f}٪ با «{r['offers'][0].get('name', '')}» فرق دارد؛ کالای جدید") if x)
+            r.update(status="new", how="far_price", offers=[], change_pct=None, big=False)
 
 
 def _infer_units(rows: list[dict]) -> None:

@@ -1,0 +1,69 @@
+"""(2 Dec 2026) حریق نجات: one code, several products (Sens S2-200 x4, 8-Zone of Alerti and MC5); a name guess far
+from the catalog's price is a new product."""
+import pl.match as m
+from pl.read import _page_rows, merge
+from pl.text import row_key
+
+
+def _raw(model, name, rial, brand="سنس"):
+    return {"model": model, "name": name, "brand": brand, "price": str(rial), "unit": "rial", "list_date": "", "file": "s.jpg"}
+
+
+S2 = [_raw("S2-200", "دتکتور دودی", 16990000), _raw("S2-200", "دتکتور حرارتی ثابت", 16950000),
+      _raw("S2-200", "دتکتور حرارتی افزایشی", 17990000), _raw("S2-200", "دتکتور مولتی", 18990000)]
+
+
+def test_one_code_four_products_stay_four_rows():
+    rows = merge(S2)
+    assert len(rows) == 4 and len({r["key"] for r in rows}) == 4
+    assert sorted(r["toman"] for r in rows) == [1695000, 1699000, 1799000, 1899000]
+
+
+def test_same_row_read_twice_is_still_one():
+    assert len(merge([_raw("S2-200", "دتکتور دودی", 16990000), _raw("S2-200", "دتکتور دودی", 16990000)])) == 1
+
+
+def test_keys_stay_the_same_on_every_reading():
+    assert [r["key"] for r in merge(S2)] == [r["key"] for r in merge(list(S2))]
+
+
+def test_two_makers_one_code():
+    rows = merge([_raw("8-Zone", "کنترل پانل ۸ زون", 265000000, "الرتی"), _raw("8-Zone", "کنترل پانل ۸ زون", 281000000, "MC5")])
+    assert len(rows) == 2
+
+
+def test_strip_rows_with_one_code_and_other_prices_all_stay():
+    assert len(_page_rows([{"rows": S2}], "1")) == 4
+
+
+OFFERS = [{"offer_id": 1, "name": "دتکتور دودی سنس مدل S2-200", "sku": "", "toman": 1650000, "brand": "سنس"},
+          {"offer_id": 2, "name": "آژیر فلاشر تسلا", "sku": "", "toman": 1190000, "brand": "تسلا"},
+          {"offer_id": 3, "name": "چراغ ریموت تسلا", "sku": "", "toman": 169000, "brand": "تسلا"}]
+
+
+def _go(rows):
+    return m.match(rows, [dict(o) for o in OFFERS], use_model=False)["rows"]
+
+
+def test_the_site_product_goes_to_the_row_that_fits_it():
+    out = _go(merge(S2))
+    green = [r for r in out if r["status"] == "green"]
+    assert len(green) == 1 and green[0]["name"] == "دتکتور دودی"
+    assert all(r["status"] == "new" and r["how"] == "same_code_other" for r in out if r is not green[0])
+
+
+def _row(model, name, toman, brand="تسلا"):
+    return {"key": row_key(model, name), "model": model, "name": name, "brand": brand, "price": str(toman * 10),
+            "unit": "rial", "toman": toman, "file": "t.jpg"}
+
+
+def test_name_guess_far_from_the_catalog_price_is_new():
+    r = _go([_row("SB-Revenant", "آژیر فلاشر تسلا", 2090000)])[0]
+    assert r["status"] == "new" and r["how"] == "far_price" and r["cands"][0]["offer_id"] == 2
+
+
+def test_no_code_needs_double_price_to_be_new():
+    r = _go([_row("", "چراغ ریموت تسلا", 199000)])[0]
+    assert r["status"] != "new" or r["how"] != "far_price"
+    r = _go([_row("", "چراغ ریموت تسلا", 399000)])[0]
+    assert r["status"] == "new" and r["how"] == "far_price"
