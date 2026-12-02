@@ -170,11 +170,29 @@ def _word_guard(out: list[dict], by_id: dict, offers: list[dict]) -> None:
                 and (w in _QUALIFIERS or seen[w] >= 2)]
         if not miss:
             continue
+        if res.get("how") == "short_code" and not _kind_clash(res.get("name") or "", on):
+            continue          # (2 Dec) «SD — دتکتور دودی اپتیکال» is Tesla's «دتکتور دود متعارف مدل SD»: its code, its kind
         res["note"] = "؛ ".join(x for x in (res.get("note") or "", f"«{' '.join(miss)}» در اسم کالای پیشنهادی نیست؛ شاید کالای دیگری است") if x)
         res["cands"] = res["offers"] + [c for c in res["cands"] if c.get("offer_id") != res["offers"][0].get("offer_id")]
         res["offers"] = []
         res["status"] = "yellow"
         res["how"] = (res.get("how") or "") + "_words"
+
+
+_KINDS = {"smoke": ("دود", "دودی", "اپتیکال", "فتوالکتریک"), "heat": ("حرارت", "حرارتی"), "multi": ("مولتی", "ترکیبی"),
+          "gas": ("گاز",), "co": ("مونوکسید", "منوکسید", "منواکسید")}
+
+
+def _kinds(text: str) -> set:
+    w = set(norm_text(text).split())
+    k = {name for name, words in _KINDS.items() if w & set(words)}
+    return {"multi"} if "multi" in k or {"smoke", "heat"} <= k else k
+
+
+def _kind_clash(a: str, b: str) -> bool:
+    """A smoke detector is not a heat detector, whatever their codes say."""
+    ka, kb = _kinds(a), _kinds(b)
+    return bool(ka and kb and not ka & kb)
 
 
 def _near(a: str, b: str) -> bool:
@@ -687,9 +705,9 @@ def match(rows: list[dict], offers: list[dict], aliases: dict | None = None, big
 
     offers = all_offers
     _page_settle(out, by_id, all_offers)
-    _one_offer_one_row(out, by_id)
     _brand_guard(out, by_id)
     _word_guard(out, by_id, offers)
+    _one_offer_one_row(out, by_id)
     _infer_units(out)
     for res in out:
         o = res["offers"][0] if res["offers"] else None
@@ -700,6 +718,11 @@ def match(rows: list[dict], offers: list[dict], aliases: dict | None = None, big
             res["change_pct"] = round(pct, 1)
             res["big"] = abs(pct) > big_pct
     _far_price(out, by_id)
+    for r in out:                                        # «سفارشی», «استعلام»: no price, nothing to decide
+        p = str(r.get("price") or "").strip()
+        if r["status"] == "yellow" and not r.get("toman") and p and not re.search(r"[\d۰-۹]", p):
+            r["cands"] = (r["offers"] + r["cands"])[:5]
+            r.update(status="new", how="no_price", offers=[])
     for res in out:                                      # keep the answer small: a sure row needs no choices
         res["cands"] = [] if res["status"] == "green" else res["cands"][:5]
     counts = {s: sum(1 for r in out if r["status"] == s) for s in ("green", "yellow", "new")}
@@ -717,10 +740,22 @@ def _one_offer_one_row(out: list[dict], by_id: dict) -> None:
         if r["offers"] and r.get("how") != "memory":
             by.setdefault(str(r["offers"][0].get("offer_id")), []).append(r)
     for oid, rs in by.items():
-        if len(rs) < 2 or len({str(r.get("key") or "").split("~")[0] for r in rs}) > 1:
+        if len(rs) < 2:
             continue
         o = by_id.get(oid)
         if o is None:
+            continue
+        if len({str(r.get("key") or "").split("~")[0] for r in rs}) > 1:
+            # rows of other codes: a sure (green) row keeps the product, a guess of another row is a new product
+            # («MCP-124» guessed as the product «MCP-Revenant» is green on)
+            sure = [r for r in rs if r["status"] == "green"]
+            if len(sure) != 1:
+                continue
+            for r in rs:
+                if r is not sure[0] and r["status"] != "green":
+                    r["cands"] = r["offers"][:1]
+                    r["note"] = "؛ ".join(x for x in (r.get("note") or "", f"«{o.get('name', '')}» مال ردیف دیگری است؛ کالای جدید") if x)
+                    r.update(status="new", how="taken", offers=[])
             continue
         ow = set(norm_text(o.get("name", "")).split())
         t = float(o.get("toman") or 0)
@@ -756,7 +791,8 @@ def _far_price(out: list[dict], by_id: dict) -> None:
             code = model_key(r.get("model") or "")       # «SB-Revenant»: a code with no digit is still a code
         has_code = bool(code) and not code.startswith("N") and not weak_key(code)
         other_code = has_code and o is not None and not contains_model(o["_hay"], code)
-        if (other_code and abs(pct) > FAR_PCT) or (not has_code and abs(pct) > FAR_NO_CODE):
+        guess = r["status"] != "green"
+        if (other_code and abs(pct) > FAR_PCT) or (not has_code and abs(pct) > (FAR_PCT if guess else FAR_NO_CODE)):
             r["cands"] = (r["offers"] + [c for c in r["cands"] if c.get("offer_id") != r["offers"][0].get("offer_id")])[:5]
             r["note"] = "؛ ".join(x for x in (r.get("note") or "",
                                                f"قیمت کاتالوگ {pct:+.0f}٪ با «{r['offers'][0].get('name', '')}» فرق دارد؛ کالای جدید") if x)

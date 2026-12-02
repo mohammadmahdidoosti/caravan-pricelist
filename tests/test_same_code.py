@@ -67,3 +67,34 @@ def test_no_code_needs_double_price_to_be_new():
     assert r["status"] != "new" or r["how"] != "far_price"
     r = _go([_row("", "چراغ ریموت تسلا", 399000)])[0]
     assert r["status"] == "new" and r["how"] == "far_price"
+
+
+TESLA = [{"offer_id": 10, "name": "دتکتور دود متعارف تسلا مدل SD", "sku": "", "toman": 1515000, "brand": "تسلا"},
+         {"offer_id": 11, "name": "دتکتور حرارتی متعارف تسلا مدل HDS", "sku": "", "toman": 1512000, "brand": "تسلا"},
+         {"offer_id": 12, "name": "شستی ال ای دی دار قابل ریست کلید دار تسلا", "sku": "", "toman": 1045000, "brand": "تسلا"}]
+
+
+def _t(rows):
+    return {r["name"] + r["model"]: r for r in m.match(rows, [dict(o) for o in TESLA], use_model=False)["rows"]}
+
+
+def test_short_code_of_the_same_kind_is_green():
+    got = _t([_row("HDS", "دتکتور حرارتی ثابت", 1680000), _row("SD", "دتکتور دودی اپتیکال", 1690000)])
+    assert got["دتکتور دودی اپتیکالSD"]["status"] == "green"
+
+
+def test_kind_clash():
+    assert m._kind_clash("دتکتور دودی", "دتکتور حرارتی تسلا") and not m._kind_clash("دتکتور مولتی دود و حرارت", "دتکتور ترکیبی")
+
+
+def test_a_product_a_sure_row_holds_is_not_guessed_for_another():
+    got = _t([_row("", "شستی ال ای دی دار قابل ریست کلید دار", 1490000), _row("MCP-124", "شستی ال ای دی دار قابل ریست", 1390000)])
+    assert got["شستی ال ای دی دار قابل ریست کلید دار"]["status"] == "green"
+    assert got["شستی ال ای دی دار قابل ریستMCP-124"]["status"] == "new"
+
+
+def test_no_price_is_not_a_question():
+    r = m.match([dict(_row("ASL-24", "فلاشر زنون ۲۴ ولت", 0), price="سفارشی", toman=None)],
+                [{"offer_id": 20, "name": "فلاشر LED ۲۴ ولت مدل ALL-24", "sku": "", "toman": 936000, "brand": "تسلا"}],
+                use_model=False)["rows"][0]
+    assert r["status"] in ("new",) and not r["offers"]
