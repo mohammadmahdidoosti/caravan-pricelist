@@ -1214,8 +1214,8 @@ def merge(rows: list[dict], unit_hint: str = "auto") -> list[dict]:
             notes.append(r["check"])
         # (2 Dec, ابزار رسا) a price-and-stock list writes «(ناموجود)» in the name: out of stock, not part of the name
         nm = str(r.get("name") or "")
-        if re.search(r"\(?\s*(ناموجود|عدم\s*موجودی|موجود\s*نیست)\s*\)?", nm):
-            r = {**r, "stock": "no", "name": re.sub(r"\s*\(?\s*(ناموجود|عدم\s*موجودی|موجود\s*نیست)\s*\)?\s*", " ", nm).strip()}
+        if re.search(r"\(?\s*(نا[\s‌]*موجود|عدم[\s‌]*موجودی|موجود[\s‌]*نیست)\s*\)?", nm):
+            r = {**r, "stock": "no", "name": re.sub(r"\s*\(?\s*(نا[\s‌]*موجود|عدم[\s‌]*موجودی|موجود[\s‌]*نیست)\s*\)?\s*", " ", nm).strip()}
         row = {"key": k, "brand": r.get("brand", ""), "model": str(r.get("model") or "").strip(),
                "name": str(r.get("name") or "").strip(), "price": str(r.get("price") or ""), "unit": unit,
                "toman": t, "stock": r.get("stock") if r.get("stock") in ("yes", "no") else "",
