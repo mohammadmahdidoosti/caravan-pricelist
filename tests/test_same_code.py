@@ -225,3 +225,19 @@ def test_web_photos_on_white_are_preferred_over_a_makers_grey_square():
     assert white_bg(white) and not white_bg(grey)
     assert prefer_white([({"u": 1}, grey), ({"u": 2}, white)]) == [({"u": 2}, white)]
     assert prefer_white([({"u": 1}, grey)]) == [({"u": 1}, grey)]      # nothing white: keep what there is
+
+
+def test_a_makers_grey_studio_backdrop_turns_white_but_the_product_stays():
+    from PIL import Image, ImageDraw
+    from pl.photo import whiten_backdrop
+    im = Image.new("RGB", (300, 300), (150, 152, 160))
+    d = ImageDraw.Draw(im)
+    d.rectangle((90, 90, 210, 210), fill=(40, 90, 160))          # the welder
+    d.rectangle((120, 120, 180, 180), fill=(150, 152, 160))      # a grey panel inside it, not touching the edge
+    out = whiten_backdrop(im)
+    assert out.getpixel((5, 5)) == (255, 255, 255) and out.getpixel((295, 150)) == (255, 255, 255)
+    assert out.getpixel((100, 100)) == (40, 90, 160)
+    assert out.getpixel((150, 150)) == (150, 152, 160)          # inside the product: kept
+    busy = Image.new("RGB", (300, 300), (255, 255, 255))
+    ImageDraw.Draw(busy).rectangle((0, 0, 150, 300), fill=(200, 30, 30))   # edge not one colour: untouched
+    assert whiten_backdrop(busy).getpixel((10, 10)) == (200, 30, 30)

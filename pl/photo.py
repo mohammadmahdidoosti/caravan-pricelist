@@ -211,9 +211,34 @@ def make(img: Image.Image, box: list[float], size: int = 1000) -> Image.Image:
     return out
 
 
+def whiten_backdrop(im: Image.Image) -> Image.Image:
+    """(2 Dec, نوین تکنیک) A studio photo on a flat grey/coloured backdrop (huweld.ir's welders all are) gets the
+    backdrop turned white, so the product sits on white like the site's other photos instead of in a grey square.
+    Only the backdrop touching the picture's edge is filled, within a small colour distance; the product is not
+    touched. A photo whose edge is not one flat colour is left as it is."""
+    from PIL import ImageDraw
+    im = im.convert("RGB")
+    W, H = im.size
+    px = im.load()
+    edge = [px[x, y] for x in range(0, W, max(1, W // 64)) for y in (0, H - 1)] + \
+           [px[x, y] for y in range(0, H, max(1, H // 64)) for x in (0, W - 1)]
+    med = tuple(sorted(c[i] for c in edge)[len(edge) // 2] for i in range(3))
+    if min(med) >= 238:
+        return im
+    if sum(1 for c in edge if sum(abs(c[i] - med[i]) for i in range(3)) < 36) < 0.85 * len(edge):
+        return im
+    out = im.copy()
+    seeds = [(x, y) for x in range(0, W, max(1, W // 16)) for y in (0, H - 1)] + \
+            [(x, y) for y in range(0, H, max(1, H // 16)) for x in (0, W - 1)]
+    for xy in seeds:
+        if out.getpixel(xy) != (255, 255, 255) and sum(abs(out.getpixel(xy)[i] - med[i]) for i in range(3)) < 36:
+            ImageDraw.floodfill(out, xy, (255, 255, 255), thresh=28)
+    return out
+
+
 def square(im: Image.Image, size: int = 1000) -> bytes:
     """A web photo made like the site's own: centred on a white square, the Caravan logo bottom-right, as webp."""
-    im = im.convert("RGB")
+    im = whiten_backdrop(im.convert("RGB"))
     side = int(max(im.size) / 0.9)
     out = Image.new("RGB", (side, side), (255, 255, 255))
     out.paste(im, ((side - im.width) // 2, (side - im.height) // 2))
