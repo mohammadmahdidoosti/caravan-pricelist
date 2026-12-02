@@ -104,6 +104,13 @@ def _of_brand(name: str, cands: list[dict]) -> list[dict]:
     return [c for c in cands if any(w in norm_text(f"{c.get('title', '')} {c.get('host', '')}") for w in words)]
 
 
+def _strong() -> str:
+    """(2 Dec) The ladder's strong model: «google/gemini-2.5-flash» was hard-coded here and left OpenRouter, so
+    every web photo silently failed."""
+    from .read import STRONG
+    return STRONG
+
+
 def find(name: str, crop: Image.Image | None, model: str | None = None) -> tuple[Image.Image | None, str, float, int]:
     """(chosen photo, its url, model cost $, searches made). The query is the product name as the site will show it."""
     if not has_key():
@@ -112,15 +119,15 @@ def find(name: str, crop: Image.Image | None, model: str | None = None) -> tuple
     got = [(c, im) for c in cands for im in [_get(c["url"])] if im is not None]
     if not got:
         return None, "", 0.0, 1
-    content: list = [{"type": "text", "text": f"Product: {name}\nPicture 0 is the catalog's picture."}]
+    content: list = [{"type": "text", "text": f"Product: {name}\n" + ("Picture 0 is the catalog's picture." if crop is not None
+                                                                    else "There is no catalog picture: judge by the name, brand and model.")}]
     if crop is not None:
         content.append(llm.image_part(_jpeg(crop, 400)))
     for i, (c, im) in enumerate(got, 1):
         content.append({"type": "text", "text": f"Candidate {i} ({im.width}×{im.height}, from {c['host']})"})
         content.append(llm.image_part(_jpeg(im)))
     j, usd = llm.ask([{"role": "system", "content": PICK_SYSTEM}, {"role": "user", "content": content}],
-                     max_tokens=200, title="Caravan product photo", model_id=model or os.environ.get(
-                         "PL_MODEL_STRONG", "google/gemini-2.5-flash"))   # a wrong pick costs more than the call
+                     max_tokens=200, title="Caravan product photo", model_id=model or _strong())   # a wrong pick costs more than the call
     try:
         k = int((j or {}).get("pick"))
     except (TypeError, ValueError):

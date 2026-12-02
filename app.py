@@ -230,7 +230,8 @@ def job_photo(jid: str, label: str, name: str, q: str = "", web: int = 1, x_pl_t
         W, H = img.size
         crop = img.crop((int(box[0] * W), int(box[1] * H), int(box[2] * W), int(box[3] * H)))
         small = max(crop.size) < SMALL_PHOTO
-    if small and web:                                    # web=0: the catalog is the only source (the user said so)
+    # (2 Dec, ابزار رسا) also when the catalog's cut was no photo (a flat pink page) or there was none to cut
+    if (small or not pic) and web:                       # web=0: the catalog is the only source (the user said so)
         from pl import websearch
         from pl.photo import square
         try:
@@ -239,7 +240,8 @@ def job_photo(jid: str, label: str, name: str, q: str = "", web: int = 1, x_pl_t
             log.warning("web photo %s: %s", name[:60], e)
             web, url, u2, n = None, "", 0.0, 0
         usd += u2
-        if web is not None:
+        from pl.photo import photo_ok
+        if web is not None and photo_ok(web):
             return {"webp": base64.b64encode(square(web)).decode(), "box": box, "usd": round(usd, 4),
                     "source": url, "searches": n}
     if not pic:
