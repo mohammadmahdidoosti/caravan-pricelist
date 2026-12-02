@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from . import llm
 import math
 
-from .text import COUNT_WORDS, to_toman, code_head, code_tail, contains_model, model_key, norm_text, same_by_name, weak_key, words_nums
+from .text import FA_DIGITS, COUNT_WORDS, to_toman, code_head, code_tail, contains_model, model_key, norm_text, same_by_name, weak_key, words_nums
 
 log = logging.getLogger(__name__)
 
@@ -487,6 +487,74 @@ def _one_letter_off(key: str, offers: list[dict]) -> list[tuple[dict, str]]:
     return out
 
 
+def _page_brands(out: list[dict], by_id: dict) -> dict:
+    """(2 Dec) The maker of each photographed page, from its sure (model-code) matches: on Harigh Najat's Ariak page
+    «اسپری دود» is Ariak's spray, on the Tesla page it is Tesla's. A page counts when 3+ sure rows agree 70%+."""
+    from collections import Counter
+    per: dict[str, Counter] = {}
+    for r in out:
+        if r["status"] == "green" and r.get("how") == "model" and r["offers"]:
+            o = by_id.get(str(r["offers"][0].get("offer_id")))
+            b = str((o or {}).get("brand") or "").strip()
+            if b:
+                per.setdefault(r.get("file", ""), Counter())[b] += 1
+    pages = {}
+    for f, c in per.items():
+        b, n = c.most_common(1)[0]
+        if n >= 3 and n >= 0.7 * sum(c.values()):
+            pages[f] = b
+    return pages
+
+
+def _short_code_hits(code: str, offers: list[dict]) -> list[dict]:
+    """(2 Dec) A short code the list prints alone: letters («HDS», «ARIA») are found after «مدل» in a name; digits
+    («110», «140») as the number of a code («SB-110», «RL-140»). Never alone: the caller keeps the page's maker only."""
+    c = code.upper()
+    if re.fullmatch(r"[A-Z]{2,5}", c):
+        pat = re.compile(r"(?:مدل|model)\s*" + re.escape(c) + r"(?![A-Z0-9\-])", re.I)
+    elif re.fullmatch(r"\d{2,4}", c):
+        pat = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]{1,4}[\-\s]?" + c + r"(?![0-9A-Za-z\-])")
+    else:
+        return []
+    return [o for o in offers if pat.search(str(o.get("name", "")).translate(FA_DIGITS))]
+
+
+def _page_settle(out: list[dict], by_id: dict, offers: list[dict]) -> None:
+    """(2 Dec, حریق نجات) Rows the first pass could not settle, settled with the page's maker:
+    1. a short code (HDS, ARIA, 110) found in exactly one product of that maker -> green (a name match to another
+       product becomes a choice: «140 — چراغ ریموت» is «ریموت اندیکاتور تسلا مدل RL-140», not «چراغ ریموت تسلا»);
+    2. among the choices, the only product of that maker whose name holds every word of the row -> green."""
+    pages = _page_brands(out, by_id)
+    for r in out:
+        maker = str(r.get("brand") or "").strip() or pages.get(r.get("file", ""), "")
+        if not maker or r.get("how") in ("memory", "model"):
+            continue
+        mine = lambda o: _same_brand_text(maker, str(o.get("brand") or "")) or _same_brand_text(maker, o.get("name", ""))
+        code = str(r.get("model") or "").strip()
+        hits = [o for o in _short_code_hits(code, offers) if mine(o)] if code else []
+        if len(hits) == 1:
+            o = hits[0]
+            cur = r["offers"][0].get("offer_id") if r["offers"] else None
+            named = by_id.get(str(cur)) if cur else None
+            coded = bool(named) and bool(re.search(r"[A-Za-z]{1,5}[\-\s]?\d|مدل\s*[A-Za-z]", str(named.get("name", ""))))
+            if r["status"] == "green" and cur != o.get("offer_id") and coded and mine(named):
+                r.update(status="yellow", how="short_code_vs_name", offers=[_brief(o)],
+                         cands=[_brief(o)] + [c for c in r["offers"] if c.get("offer_id") != o.get("offer_id")])
+                r["note"] = "؛ ".join(x for x in (r.get("note") or "", f"کد «{code}» در «{o.get('name', '')}» هست؛ بررسی کنید") if x)
+            elif cur != o.get("offer_id"):
+                # the name found a product with no code of its own («چراغ ریموت تسلا»): the code is surer
+                r.update(status="green", how="short_code", offers=[_brief(o)], cands=[])
+            continue
+        if r["status"] == "green":
+            continue
+        pool = {str(c.get("offer_id")): by_id.get(str(c.get("offer_id"))) for c in (r["offers"] + r["cands"])}
+        rw = {w for w in norm_text(r.get("name") or "").split() if len(w) >= 2 and not re.search(r"\d", w)}
+        own = [o for o in pool.values() if o and mine(o)]
+        full = [o for o in own if rw and rw <= set(norm_text(o.get("name", "")).split())]
+        if len(full) == 1:
+            r.update(status="green", how="page_brand", offers=[_brief(full[0])], cands=[])
+
+
 def _dedupe_rows(rows: list[dict]) -> list[dict]:
     """(2 Dec) Two photos of the same page (taken seconds apart) give every row twice: «100 — تلفن کننده …» and
     «TS -100 — تلفن کننده …» at the same price are one row. A row is dropped when another row has the same name and the
@@ -595,6 +663,7 @@ def match(rows: list[dict], offers: list[dict], aliases: dict | None = None, big
                     res.update(status="yellow", how="model_pick_many", cands=[_brief(o) for o in chosen])
 
     offers = all_offers
+    _page_settle(out, by_id, all_offers)
     _brand_guard(out, by_id)
     _word_guard(out, by_id, offers)
     _infer_units(out)

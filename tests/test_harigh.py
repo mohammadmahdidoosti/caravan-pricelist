@@ -117,3 +117,45 @@ def test_short_letter_codes_are_not_typos():
     offers = [{"offer_id": 1, "name": "آژیر فلاشر LED ۲۴ ولت قرمز مدل AVL-24 برند آریاک", "sku": "", "toman": 1455000}]
     out = m.match([_row("AVX-24", "آژیر فلاشر زنون ۲۴ ولت", 1700000)], offers, use_model=False)["rows"][0]
     assert not out["offers"] and out.get("how") != "model_typo"
+
+
+def _page(rows, offers):
+    return {r["name"] + r.get("model", ""): r for r in m.match(rows, offers, use_model=False)["rows"]}
+
+
+TESLA = [{"offer_id": 20 + i, "name": f"کنترل پنل {z} زون متعارف Tesla مدل TCP-{z}", "sku": "", "toman": 25000000, "brand": "تسلا"}
+         for i, z in enumerate((2, 4, 6))] + [
+    {"offer_id": 30, "name": "دتکتور حرارتی دما ثابت متعارف تسلا مدل HDS", "sku": "", "toman": 1475000, "brand": "تسلا"},
+    {"offer_id": 31, "name": "دتکتور حرارتی ثابت اعلام حریق تسلا", "sku": "", "toman": 1400000, "brand": "تسلا"},
+    {"offer_id": 32, "name": "دتکتور حرارتی ثابت ۲۴ ولت دزلی مدل DZ-HD24F", "sku": "", "toman": 1400000, "brand": "دزلی"},
+    {"offer_id": 33, "name": "اسپری دود تسلا", "sku": "", "toman": 859000, "brand": "تسلا"},
+    {"offer_id": 34, "name": "اسپری دود برند آریاک", "sku": "", "toman": 700000, "brand": "آریاک"},
+    {"offer_id": 35, "name": "آژیر فلاشر 24 ولت متعارف مدل SB-110 برند تسلا", "sku": "", "toman": 1187000, "brand": "تسلا"},
+    {"offer_id": 36, "name": "آژیر فلاشر 24 ولت (95db) متعارف دزلی مدل DZ-SIF95", "sku": "", "toman": 1100000, "brand": "دزلی"},
+]
+
+
+def _tesla_page(extra):
+    rows = [_row(f"TCP - {z}", f"کنترل پنل {z} زون", 27800000, "t.jpg") for z in (2, 4, 6)]
+    for model, name, t in extra:
+        r = _row(model, name, t, "t.jpg")
+        rows.append(r)
+    return _page(rows, [dict(o) for o in TESLA])
+
+
+def test_page_maker_settles_short_letter_code():
+    got = _tesla_page([("HDS", "دتکتور حرارتی ثابت", 1680000)])
+    r = got["دتکتور حرارتی ثابتHDS"]
+    assert r["status"] == "green" and r["offers"][0]["offer_id"] == 30
+
+
+def test_page_maker_settles_number_code():
+    got = _tesla_page([("110", "آژیر فلاشر ۲۴ ولت", 1690000)])
+    r = got["آژیر فلاشر ۲۴ ولت110"]
+    assert r["status"] == "green" and r["offers"][0]["offer_id"] == 35
+
+
+def test_page_maker_settles_same_name():
+    got = _tesla_page([("", "اسپری دود", 699000)])
+    r = got["اسپری دود"]
+    assert r["status"] == "green" and r["offers"][0]["offer_id"] == 33
