@@ -662,7 +662,7 @@ def _settled(note: str) -> bool:
 def save_readings(got: dict, path: Path) -> None:
     """What the models said, kept with the job (no pictures): enough to rebuild the result without asking again."""
     pages = {label: {"label": label, "file": pg["file"].name, "readings": pg["readings"], "check": pg.get("check"),
-                     "why": pg.get("why", ""), "text_ok": pg.get("text_ok", False)}
+                     "why": pg.get("why", ""), "text_ok": pg.get("text_ok", False), "refixed": pg.get("refixed", False)}
              for label, pg in got["_pages"].items()}
     path.write_text(json.dumps({"pages": pages, "other": got.get("_other", []), "failed": got.get("failed", []),
                                 "n_pages": got.get("pages", 0)}, ensure_ascii=False))
@@ -682,6 +682,58 @@ def load_readings(path: Path, files_dir: Path, unit_hint: str = "auto") -> dict:
            "pages": d.get("n_pages", len(pages)), "calls": 0, "usd": 0.0, "cost": {}}
     remerge(got, unit_hint)
     return got
+
+
+def lost_rows(pg: dict) -> int:
+    """(2 Dec, حریق نجات) Codes with a price that the page's second (codes-and-prices) reading saw but its rows do not
+    have: a row lost in reading («S2-200» smoke / heat / multi kept as one row, «8-Zone» of MC5 under Alerti's).
+    Counted when the code is in the rows with another price (one code, several products), or when two or more codes
+    are missing altogether (one missing code may be the check's own misreading)."""
+    check = [x for x in ((pg.get("check") or {}).get("rows") or []) if isinstance(x, dict)]
+    have: dict[str, set] = {}
+    for r in pg.get("rows") or []:
+        k, d = model_key(r.get("model")), _digits(r.get("price"))
+        if len(k) >= 3:
+            have.setdefault(k, set()).add(d)
+    shared = gone = 0
+    for x in check:
+        k, d = model_key(x.get("model")), _digits(x.get("price"))
+        if len(k) < 3 or not d or d in have.get(k, set()):
+            continue
+        if k in have:
+            shared += sum(1 for y in check if model_key(y.get("model")) == k) >= 2
+        else:
+            gone += 1
+    return shared + (gone if gone >= 2 else 0)
+
+
+def page_parts(pg: dict) -> list[bytes]:
+    """The picture strips of a kept page (to read it again)."""
+    f = pg["file"]
+    for label, pic, _mime in images_of(f):
+        if label == pg["label"] or f.name.lower().endswith(PICTURE_EXT):
+            return prepare(pic) if f.name.lower().endswith(PICTURE_EXT) else [pic]
+    return []
+
+
+def read_lost(got: dict, most: int = 2) -> dict:
+    """Read again ONLY the pages that lost rows (at most `most`, once each), with the model that read them last.
+    Returns what it cost."""
+    spent: dict[str, float] = {}
+    todo = [pg for pg in got["_pages"].values() if not pg.get("refixed") and pg.get("readings") and lost_rows(pg)]
+    for pg in todo[:most]:
+        try:
+            pg["parts"] = pg.get("parts") or page_parts(pg)
+            if not pg["parts"]:
+                continue
+            n = lost_rows(pg)
+            pg["why"] = "؛ ".join(x for x in (pg.get("why") or "", f"{n} ردیف در خواندن جا افتاده بود") if x)
+            for k, v in read_stage(pg, pg["readings"][-1][0]).items():
+                spent[k] = spent.get(k, 0.0) + v
+            pg["refixed"] = True
+        except Exception as e:                           # noqa: BLE001 - the old reading still stands
+            log.warning("read lost %s: %s", pg.get("label"), e)
+    return spent
 
 
 def remerge(got: dict, unit_hint: str = "auto") -> None:

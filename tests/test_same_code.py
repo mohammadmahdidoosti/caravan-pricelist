@@ -98,3 +98,15 @@ def test_no_price_is_not_a_question():
                 [{"offer_id": 20, "name": "فلاشر LED ۲۴ ولت مدل ALL-24", "sku": "", "toman": 936000, "brand": "تسلا"}],
                 use_model=False)["rows"][0]
     assert r["status"] in ("new",) and not r["offers"]
+
+
+def test_a_page_that_lost_rows_is_found():
+    from pl.read import lost_rows
+    pg = {"rows": [_raw("S2-200", "دتکتور دودی", 16990000), _raw("RSF-90", "آژیر", 16590000)],
+          "check": {"rows": [{"model": "S2-200", "price": "16990000"}, {"model": "S2-200", "price": "16950000"},
+                             {"model": "S2-200", "price": "18990000"}, {"model": "RSF-90", "price": "16590000"}]}}
+    assert lost_rows(pg) == 2
+    pg["rows"] += [_raw("S2-200", "x", 16950000), _raw("S2-200", "y", 18990000)]
+    assert lost_rows(pg) == 0
+    one_miss = {"rows": pg["rows"], "check": {"rows": [{"model": "ZZ-10", "price": "100"}]}}
+    assert lost_rows(one_miss) == 0                      # one code alone may be the check's own misreading

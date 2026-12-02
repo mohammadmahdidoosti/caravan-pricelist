@@ -31,7 +31,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 
 from pl import llm
 from pl.match import match, unmatched_offers
-from pl.read import climb, ladder, load_readings, priced_text_pages, read_files, remerge, save_readings
+from pl.read import climb, ladder, load_readings, priced_text_pages, read_files, read_lost, remerge, save_readings
 from pl.spell import fix_names
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -121,6 +121,14 @@ def _finish(job: Path, meta: dict, got: dict, served0: dict, files: list[Path], 
     """Match the read rows, maybe read far-off pages again, write result.json and keep the readings."""
     _save(job, {"status": "matching", "progress": 0.85})
     offers = meta.get("offers") or []
+    # (2 Dec) a page whose rows lost some products is read again, that page alone (also on a free re-check: the
+    # one paid step, a page or two, never the whole list)
+    lost = read_lost(got)
+    if lost:
+        for k, v in lost.items():
+            got["cost"][k] = round(got["cost"].get(k, 0.0) + v, 4)
+        got["usd"] = round(sum(got["cost"].values()), 4)
+        remerge(got, meta.get("unit_hint") or "auto")
     fix_names(got["rows"], offers)               # a word misread from a fancy title font
     m = match(got["rows"], offers, meta.get("aliases") or {}, float(meta.get("big_pct") or 20))
     # (26 Nov) a page with many prices far from the seller's current ones is read again by the next model of
