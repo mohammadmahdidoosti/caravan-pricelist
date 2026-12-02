@@ -77,7 +77,8 @@ PICTURE_EXT = (".jpg", ".jpeg", ".png", ".webp")
 # wrong (the second reading disagrees, a price with too few digits, or after matching many prices far from the
 # site's) is read again by the next model, up to the strong one. Each step is paid only for the pages that need it.
 LITE = os.environ.get("PL_MODEL_LITE", "google/gemini-2.5-flash-lite")
-STRONG = os.environ.get("PL_MODEL_STRONG", "google/gemini-2.5-flash")
+# (2 Dec) google/gemini-2.5-flash was taken off OpenRouter (404 «no provider serves this model anymore»)
+STRONG = os.environ.get("PL_MODEL_STRONG", "google/gemini-3.6-flash")
 SMALL_SIDE = 1600       # a picture smaller than this on its long side is enlarged (and cut in strips) before reading
 
 
@@ -713,7 +714,9 @@ def lost_rows(pg: dict) -> int:
             shared += sum(1 for y in check if model_key(y.get("model")) == k) >= 2
         else:
             gone += 1
-    return shared + (gone if gone >= 2 else 0)
+    # most codes «missing» means the two readings write codes differently (Tesla: «SB-Revenant» / «110»), not lost rows
+    coded = sum(1 for x in check if len(model_key(x.get("model"))) >= 3 and _digits(x.get("price")))
+    return shared + (gone if 2 <= gone <= coded // 3 else 0)
 
 
 def page_parts(pg: dict) -> list[bytes]:
@@ -854,17 +857,21 @@ def climb(pg: dict, why: str = "") -> tuple[dict, int]:
         n = bad_rows(pg["rows"])
         pg["why"] = f"{n} ردیف مشکوک (دو خواندن یکی نبود یا رقم قیمت کم بود)"
     models = ladder()
-    while len(pg["readings"]) < len(models):
-        n = len(pg["readings"])
-        cost = read_stage(pg, models[n])
+    used = {x[0] for x in pg["readings"]}
+    for m in models:
+        if m in used:
+            continue
+        had = len(pg["readings"])
+        cost = read_stage(pg, m)
         for k, v in cost.items():
             spent[k] = spent.get(k, 0.0) + v
-        if n and _failed_after(pg["readings"]):
-            # (2 Dec) the stronger model answered nothing (gone from OpenRouter, down): keep the page as it was read
-            log.warning("climb %s: %s gave no rows; kept the earlier reading", pg.get("label"), models[n])
+        if had and _failed_after(pg["readings"]):
+            # (2 Dec) this model answered nothing (gone from OpenRouter, down): keep the page as it was read and
+            # try the next one
+            log.warning("climb %s: %s gave no rows; kept the earlier reading", pg.get("label"), m)
             pg["readings"].pop()
             pg["rows"] = page_rows(pg)
-            break
+            continue
         if not bad_rows(pg["rows"]):
             break
     return spent, pg.pop("_calls", 0)
