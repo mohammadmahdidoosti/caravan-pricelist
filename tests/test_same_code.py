@@ -179,3 +179,18 @@ def test_a_pink_page_or_nothing_is_not_a_photo_but_a_thin_tool_is():
     ImageDraw.Draw(b).line((50, 200, 350, 200), fill=(120, 120, 120), width=6)   # a screwdriver is a real photo
     c = Image.new("RGB", (400, 400), (255, 255, 255))
     assert not photo_ok(a) and photo_ok(b) and not photo_ok(c)
+
+
+def test_a_pale_tinted_page_gets_no_cut_out_but_white_and_strong_pages_do():
+    from PIL import Image, ImageDraw
+    from pl.photo import pale_page
+    def page(bg):
+        im = Image.new("RGB", (400, 400), bg)
+        ImageDraw.Draw(im).rectangle((150, 150, 250, 250), fill=(90, 90, 90))
+        return im
+    box = [0.2, 0.2, 0.8, 0.8]
+    assert pale_page(page((245, 215, 225)), box)          # pink catalog page (ابزار رسا)
+    assert pale_page(page((240, 230, 200)), box)          # cream page
+    assert not pale_page(page((255, 255, 255)), box)      # white page
+    assert not pale_page(page((90, 60, 160)), box)        # strong purple page: cut as before
+    assert not pale_page(page((225, 225, 225)), box)      # light grey page

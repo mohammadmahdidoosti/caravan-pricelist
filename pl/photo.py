@@ -142,6 +142,17 @@ def _border_colour(im: Image.Image) -> tuple[int, int, int] | None:
     return med
 
 
+def pale_page(img: Image.Image, box: list[float]) -> bool:
+    """(2 Dec, ابزار رسا) True when the product sits on a pale tinted page (pink, cream...). A cut-out there turns the
+    product into a pink or white silhouette, and the photo check can't tell it from a real brass or cream product, so
+    such a page's product gets a web photo instead. A white page, or a strong purple/blue one, is cut as before."""
+    W, H = img.size
+    crop = img.convert("RGB").crop((int(box[0] * W), int(box[1] * H), max(int(box[0] * W) + 1, int(box[2] * W)),
+                                    max(int(box[1] * H) + 1, int(box[3] * H))))
+    bg = _border_colour(crop.resize((max(1, crop.width // 4), max(1, crop.height // 4))))
+    return bool(bg) and min(bg) > 150 and max(bg) - min(bg) > 12
+
+
 def photo_ok(pic: Image.Image) -> bool:
     """(2 Dec, ابزار رسا) A cut-out fit to publish: something is there, and it is not a pale tinted page (a pink catalog
     page cut out with the product turned white). The automatic publisher puts any draft with a photo on the site.
@@ -231,6 +242,9 @@ def catalog_photo(path: Path, page: int, name: str) -> tuple[bytes | None, list[
             usd += u2
     if not box:
         return None, None, usd
+    if pale_page(img, box):
+        log.info("catalog photo for %s skipped: a pale tinted page", name)
+        return None, box, usd
     pic = make(img, box)
     if not photo_ok(pic):
         log.info("catalog photo for %s rejected (blank, a line, or a flat tint)", name)
