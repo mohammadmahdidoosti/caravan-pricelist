@@ -22,7 +22,12 @@ TRADE_WORDS = """
 شلنگ شیلنگ پمپ کوپلینگ گیربکس الکتروموتور یاتاقان بلبرینگ تسمه پولی چرخدنده
 برد مبدل کدینگ کاناله نمراتور لاتیس سگمنت ریزشی دات فوتوفریم نمایشگر کارتخوان تلفن آیفون ارتباط داخلی شستی احضار
 پنل کابین طبقه طبقات عکس فیلم اینچ فریم قاب لولایی اکونومی اقتصادی لمسی شیشه سکوریت خشدار میرور طلایی نقره دودی
+کارت اکسپندر رله آژیر فلاشر دتکتور حرارتی دودی ترکیبی مونوکسید اسپری ریموت اندیکاتور زون مرکز کنترل تلفن کننده
 """
+# (2 Dec) «اکسپندر کارت رله و آژیر» became «کارا» (a fire-extinguisher brand): fire-alarm words are known words.
+
+# Misreadings that are not one letter away (a letter dropped from a long word) and are seen again and again.
+KNOWN_TYPOS = {"اسپیری": "اسپری", "اسیری": "اسپری", "دکتکتور": "دتکتور", "دکتور": "دتکتور", "دتکتکور": "دتکتور"}
 # (26 Nov) «برد» (a board) was «corrected» to «برند» and «وطبقات» stayed one word: elevator words are known words.
 
 _WORD = re.compile(r"^[؀-ۿ]+$")
@@ -75,7 +80,7 @@ def fix_names(rows: list[dict], offers: list[dict]) -> int:
                 notes.append(f"{tok}←و {tok[1:]}")             # «وطبقات»: «و» stuck to the next word
                 parts.extend(["و", tok[1:]])
                 continue
-            good = fix_word(tok, vocab)
+            good = KNOWN_TYPOS.get(tok) or fix_word(tok, vocab)
             if good:
                 notes.append(f"{tok}←{good}")
                 tok = good

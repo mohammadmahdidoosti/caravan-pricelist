@@ -1,0 +1,61 @@
+"""(2 Dec 2026) حریق نجات لاله‌زار: rows that had their product on the site but came out with no pick."""
+import pl.match as m
+from pl.spell import fix_names
+from pl.text import row_key
+
+OFFERS = [
+    {"offer_id": 1, "name": "دتکتور حسگر دودی نوع فتوالکتریک زیتکس مدل ZI-S815", "sku": "", "toman": 1515000},
+    {"offer_id": 2, "name": "دتکتور دودی فتوالکتریک مدل ZI-S 815 برند زیتکس", "sku": "", "toman": 1600000},
+    {"offer_id": 3, "name": "دتکتور حرارتی افزایشی مدل ZI-H 715 FIX & ROR برند زیتکس", "sku": "", "toman": 1475000},
+    {"offer_id": 4, "name": "دتکتور حرارتی مدل ZI-H 715 برند زیتکس", "sku": "", "toman": 1523000},
+    {"offer_id": 5, "name": "کنترل پنل 2 زون متعارف Tesla مدل TCP-2", "sku": "", "toman": 25075000},
+    {"offer_id": 6, "name": "کنترل پنل اعلام حریق تسلا مدل TCP 12-18", "sku": "", "toman": 27198000},
+    {"offer_id": 7, "name": "کپسول ABC کارا 6 کیلویی", "sku": "", "toman": 900000},
+]
+
+
+def _row(model, name, toman, file="a.jpg"):
+    return {"key": row_key(model, name), "model": model, "name": name, "brand": "", "price": str(toman * 10),
+            "unit": "rial", "toman": toman, "file": file}
+
+
+def _go(rows):
+    return {r["key"]: r for r in m.match(rows, [dict(o) for o in OFFERS], use_model=False)["rows"]}
+
+
+def test_spaced_code_and_duplicate_product():
+    r = _go([_row("ZI-S 815", "دتکتور دودی فتوالکتریک", 1690000)])["ZIS815"]
+    assert r["status"] == "green" and r["offers"][0]["offer_id"] == 2   # nearer current price
+    assert "تکراری" in r["note"] and "ZI-S815" in r["note"]
+
+
+def test_longer_code_does_not_take_the_short_row():
+    got = _go([_row("ZI-H 715", "دتکتور حرارتی", 1680000), _row("ZI-H 715 FIX & ROR", "دتکتور حرارتی افزایشی", 1690000)])
+    assert got["ZIH715"]["status"] == "green" and got["ZIH715"]["offers"][0]["offer_id"] == 4
+    assert got["ZIH715FIXROR"]["status"] == "green" and got["ZIH715FIXROR"]["offers"][0]["offer_id"] == 3
+
+
+def test_three_letter_code_with_spaced_dash():
+    r = _go([_row("TCP - 2", "کنترل پنل Revenant series(ABS) 2 زون", 27800000)])["TCP2"]
+    assert r["status"] == "green" and r["offers"][0]["offer_id"] == 5
+
+
+def test_same_page_photographed_twice():
+    rows = [_row("100", "تلفن کننده دوگانه سیمکارتی - خط ثابت", 13500000, "a.jpg"),
+            _row("TS -100", "تلفن کننده دوگانه سیمکارتی - خط ثابت", 13500000, "b.jpg")]
+    out = m.match(rows, [dict(o) for o in OFFERS], use_model=False)["rows"]
+    assert len(out) == 1 and out[0]["key"] == "TS100"
+
+
+def test_no_price_word_gets_no_unit():
+    r = _row("AVX-24", "آژیر فلاشر زنون ۲۴ ولت", 0)
+    r.update(price="سفارشی", unit="", toman=None)
+    out = _go([r])["AVX24"]
+    assert out["unit"] == "" and out["toman"] is None and "قیمت ندارد" in out["note"]
+
+
+def test_card_is_not_corrected_to_a_brand():
+    rows = [{"name": "اکسپندر کارت رله و آژیر"}, {"name": "اسپیری دود"}, {"name": "دکتکتور ترکیبی دود و حرارت"}]
+    fix_names(rows, OFFERS)
+    assert "کارت" in rows[0]["name"] and "کارا" not in rows[0]["name"]
+    assert rows[1]["name"].startswith("اسپری") and rows[2]["name"].startswith("دتکتور")

@@ -42,8 +42,20 @@ def row_key(model: str, name: str) -> str:
     return name_key(name)
 
 
+def code_tail(text: str, key: str) -> str:
+    """(2 Dec) The Latin words printed right after the code in a name («ZI-H 715 FIX & ROR» -> «FIXROR»): a longer model
+    of the same family. '' when the code is followed by Persian text or nothing."""
+    t = str(text or "").translate(FA_DIGITS).upper()
+    pat = r"(?<![A-Z0-9])" + r"[\s\-_/.&+]{0,3}".join(map(re.escape, key)) + r"(?![0-9])((?:[\s\-_/.&+]{0,3}(?:[A-Z]{1,4}\d*|\d+[A-Z]+))*)"
+    m = re.search(pat, t)
+    return re.sub(r"[^A-Z0-9]", "", m.group(1)) if m else ""
+
+
 def weak_key(key: str) -> bool:
-    """A code of digits only or of 4 characters or fewer is also a size: it alone never makes a match."""
+    """A code of digits only or of 4 characters or fewer is also a size: it alone never makes a match.
+    (2 Dec) Three letters and a digit («TCP - 2», «ZXS1») are a model, not a size: not weak."""
+    if re.fullmatch(r"[A-Z]{3,}\d{1,2}", key or ""):
+        return False
     return key.isdigit() or len(key) <= 4
 
 
@@ -52,7 +64,8 @@ def contains_model(text: str, key: str) -> bool:
     if len(key) < 3 or not re.search(r"\d", key):
         return False
     t = str(text or "").translate(FA_DIGITS).upper()
-    pat = r"(?<![A-Z0-9])" + r"[\s\-_/.]?".join(map(re.escape, key)) + r"(?![0-9])"
+    # (2 Dec) «ZI-H 715 FIX & ROR»: up to three separators («  & ») between the parts of a code
+    pat = r"(?<![A-Z0-9])" + r"[\s\-_/.&+]{0,3}".join(map(re.escape, key)) + r"(?![0-9])"
     return re.search(pat, t) is not None
 
 

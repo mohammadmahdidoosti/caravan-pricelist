@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from . import llm
 import math
 
-from .text import COUNT_WORDS, to_toman, contains_model, norm_text, same_by_name, weak_key, words_nums
+from .text import COUNT_WORDS, to_toman, code_tail, contains_model, norm_text, same_by_name, weak_key, words_nums
 
 log = logging.getLogger(__name__)
 
@@ -388,6 +388,54 @@ def _pick(row: dict, cands: list[dict]) -> tuple[list[int], float]:
     return out, usd
 
 
+def _settle_hits(row: dict, key: str, hits: list[dict]) -> tuple[list[dict], str]:
+    """(2 Dec, حریق نجات) Several of the supplier's products carry the row's code.
+    1. «ZI-H 715» is in «ZI-H 715» and in «ZI-H 715 FIX & ROR»: the product whose code ends where the row's ends wins.
+    2. The rest are the same product twice on the site (a crawled «ZI-S815» and a draft «ZI-S 815» made from an earlier
+       list): same code, same numbers. The one whose current price is nearest the row's is the match; the others are
+       named in the note so the duplicates can be merged."""
+    tails = [code_tail(o["_hay"], key) for o in hits]
+    if any(tails) and not all(tails):
+        hits = [o for o, t in zip(hits, tails) if not t]
+    if len(hits) < 2:
+        return hits, ""
+    nums = {o["_wn"][1] for o in hits}
+    if len(nums) != 1:
+        return hits, ""
+    t = row.get("toman")
+    best = min(hits, key=lambda o: abs(math.log(t / float(o["toman"]))) if t and o.get("toman") else 9e9)
+    others = [o for o in hits if o is not best]
+    return [best], "کالای تکراری در سایت (هم‌مدل): " + "، ".join(o.get("name", "") for o in others[:3])
+
+
+def _dedupe_rows(rows: list[dict]) -> list[dict]:
+    """(2 Dec) Two photos of the same page (taken seconds apart) give every row twice: «100 — تلفن کننده …» and
+    «TS -100 — تلفن کننده …» at the same price are one row. A row is dropped when another row has the same name and the
+    same price, and the dropped one has no code of its own (or the very same code)."""
+    def strong(r: dict) -> bool:
+        k = str(r.get("key") or "")
+        return bool(k) and not k.startswith("N") and not weak_key(k)
+    seen: dict = {}
+    out: list[dict] = []
+    for r in rows:
+        sig = (norm_text(r.get("name") or ""), str(r.get("toman") or r.get("price") or ""))
+        if not sig[0] or not sig[1]:
+            out.append(r)
+            continue
+        j = seen.get(sig)
+        if j is None:
+            seen[sig] = len(out)
+            out.append(r)
+            continue
+        kept = out[j]
+        if strong(r) and strong(kept) and r.get("key") != kept.get("key"):
+            out.append(r)                                # two real models with the same name and price
+            continue
+        if strong(r) and not strong(kept):
+            out[j] = r                                   # keep the row that has the code
+    return out
+
+
 def _brief(o: dict) -> dict:
     return {"offer_id": o.get("offer_id"), "name": o.get("name", ""), "toman": o.get("toman")}
 
@@ -402,6 +450,7 @@ def match(rows: list[dict], offers: list[dict], aliases: dict | None = None, big
         o["_nb"], o["_nn"] = norm_text(o.get("brand") or ""), norm_text(o.get("name", ""))
         by_id[str(o.get("offer_id"))] = o
     out, todo, usd = [], [], 0.0
+    rows = _dedupe_rows(rows)
     brands = _name_brands(offers)
     for o in offers:                                     # which of the makers each product carries, once
         o["_mk"] = {m for m in brands["all"] if m == o["_nb"] or _has_words(m, o["_nn"])}   # substring: «ال ام سی» in a name
@@ -414,6 +463,10 @@ def match(rows: list[dict], offers: list[dict], aliases: dict | None = None, big
             res.update(status="green", how="memory", offers=[_brief(by_id[str(aliases[k])])])
         elif not k.startswith("N") and not weak_key(k):
             hits = _by_brand(r, [o for o in offers if contains_model(o["_hay"], k)])
+            if len(hits) > 1:
+                hits, dup = _settle_hits(r, k, hits)
+                if dup:
+                    res["note"] = "؛ ".join(x for x in (res.get("note") or "", dup) if x)
             if len(hits) == 1:
                 res.update(status="green", how="model", offers=[_brief(hits[0])])
             elif hits:
@@ -498,6 +551,12 @@ def _infer_units(rows: list[dict]) -> None:
     pick = {f: max(set(v), key=v.count) for f, v in votes.items() if v}
     for r in rows:
         u = pick.get(r.get("file", ""))
+        if r.get("price") and not re.search(r"[0-9۰-۹]", str(r["price"])):
+            # (2 Dec) «سفارشی», «تماس بگیرید»: no price to give a unit to
+            r["unit"], r["toman"] = "", None
+            if "قیمت ندارد" not in (r.get("note") or ""):
+                r["note"] = "؛ ".join(x for x in (r.get("note") or "", f"قیمت ندارد («{r['price']}»)") if x)
+            continue
         if r.get("unit") or not u or not r.get("price"):
             continue
         r["unit"], r["toman"] = u, to_toman(r["price"], u)
