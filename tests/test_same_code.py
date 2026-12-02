@@ -147,3 +147,14 @@ def test_one_product_listed_three_times_takes_the_price_on_all():
 def test_out_of_stock_written_in_the_name():
     r = merge([_raw("HG-2208", "ژنراتور اینورتر HG-2208 2.2Kw (ناموجود)", 1259990000, "هیوندای")])[0]
     assert r["stock"] == "no" and "ناموجود" not in r["name"]
+
+
+def test_a_far_reading_waits_unless_confirmed():
+    offs = [{"offer_id": 1, "name": "دستگاه جوش زیرپودری صبا مدل POWER-SUB-INV 12.53", "sku": "", "toman": 825002000, "brand": "صبا"}]
+    row = _row("POWER-SUB-INV 12.53", "جوش زیرپودری", 107700000, "صبا")
+    r = m.match([dict(row)], [dict(o) for o in offs], use_model=False)["rows"][0]
+    assert r["status"] == "green" and "بررسی کنید" in r["note"] and "صفر" in r["note"]
+    r = m.match([dict(row, text_ok=True)], [dict(o) for o in offs], use_model=False)["rows"][0]
+    assert "بررسی کنید" not in (r.get("note") or "")
+    r = m.match([dict(row, prev_toman=100000000)], [dict(o) for o in offs], use_model=False)["rows"][0]
+    assert "بررسی کنید" not in (r.get("note") or "")

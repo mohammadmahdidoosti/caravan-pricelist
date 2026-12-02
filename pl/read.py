@@ -1097,6 +1097,7 @@ def _check_with_text(files: list[Path], rows: list[dict], unit_hint: str) -> Non
                 log.warning("line price %s: %s", code, e)
                 got = None
             if got is not None and len(got) == 1:
+                r["text_ok"] = True                      # the price is the PDF's own printed number
                 if int(raw) != got[0]:
                     r["price"] = f"{got[0]:,}"
                     r["check"] = f"قیمت از متن خود PDF برداشته شد ({got[0]:,}؛ از روی تصویر {int(raw):,} خوانده شده بود)"
@@ -1221,6 +1222,8 @@ def merge(rows: list[dict], unit_hint: str = "auto") -> list[dict]:
                "toman": t, "stock": r.get("stock") if r.get("stock") in ("yes", "no") else "",
                "vat": r.get("vat", ""), "list_date": r.get("list_date", ""), "file": r.get("file", ""),
                "note": "؛ ".join(notes)}
+        if r.get("text_ok"):
+            row["text_ok"] = True
         old = by.get(k)
         if old is not None and _other_product(old, row):
             # (2 Dec) one code, another product: «S2-200 دتکتور دودی» and «S2-200 دتکتور حرارتی», «8-Zone» of Alerti
@@ -1232,6 +1235,8 @@ def merge(rows: list[dict], unit_hint: str = "auto") -> list[dict]:
             continue
         a, b = list_date_rank(old["list_date"]), list_date_rank(row["list_date"])
         if (b > a and row["toman"]) or (not old["toman"] and row["toman"]):
+            if old.get("toman"):
+                row["prev_toman"] = old["toman"]         # the older list's price of the same code: a sanity check
             by[k] = row
         elif b == a and row["toman"] and old["toman"] and row["toman"] != old["toman"]:
             old["note"] = "؛ ".join(x for x in (old["note"], f"جای دیگر {row['toman']:,} خوانده شد؛ بررسی کنید") if x)

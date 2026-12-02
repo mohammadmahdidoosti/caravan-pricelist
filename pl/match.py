@@ -729,6 +729,7 @@ def match(rows: list[dict], offers: list[dict], aliases: dict | None = None, big
             res["change_pct"] = round(pct, 1)
             res["big"] = abs(pct) > big_pct
     _far_price(out, by_id)
+    _doubt_far_reading(out)
     for r in out:                                        # «سفارشی», «استعلام»: no price, nothing to decide
         p = str(r.get("price") or "").strip()
         if r["status"] == "yellow" and not r.get("toman") and p and not re.search(r"[\d۰-۹]", p):
@@ -802,6 +803,29 @@ def _code_family(row: dict, offers) -> list[dict]:
                 out.append(o)
                 break
     return out
+
+
+READ_DOUBT_PCT = 50.0
+
+
+def _doubt_far_reading(out: list[dict]) -> None:
+    """(2 Dec, نوین تکنیک) The catalog is the reference, but a READING can be wrong: «10.770.000.000» read as
+    «1.077.000.000» (-87%), «2.810.000.000» where the site has 21 million (+1192%). A sure row more than 50% from the
+    site's price is applied without a look only when the reading is confirmed: the PDF's own text printed the same
+    number, or the older list in the same upload had this code within 25%. Otherwise it waits (not pre-ticked)."""
+    for r in out:
+        pct = r.get("change_pct")
+        if r["status"] != "green" or pct is None or abs(pct) <= READ_DOUBT_PCT or r.get("text_ok"):
+            continue
+        prev, t = r.get("prev_toman"), r.get("toman")
+        if prev and t and 0.8 <= t / prev <= 1.25:
+            continue
+        hint = ""
+        if t and r.get("offers") and r["offers"][0].get("toman"):
+            ratio = t / float(r["offers"][0]["toman"])
+            if ratio > 6 or ratio < 1 / 6:
+                hint = " (شاید یک صفر کم یا زیاد خوانده شده)"
+        r["note"] = "؛ ".join(x for x in (r.get("note") or "", f"تغییر {pct:+.0f}٪؛ یک بار با کاتالوگ بررسی کنید{hint}") if x)
 
 
 FAR_PCT = 50.0      # a guess (not a code match) this far from the catalog's price is another product

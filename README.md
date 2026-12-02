@@ -26,6 +26,12 @@ Every lesson from a reviewed list becomes a rule here and a test in `tests/`, so
 7. **One maker in two scripts** («sens» = «سنس», «Tesla» = «تسلا»).
 8. **Read again only where needed.** A page that lost rows (codes its second reading saw with a price its rows
    lack) is read again alone, once; an empty answer (a model gone or down) never replaces a real reading.
+10. **A far reading waits.** A sure row more than 50% from the site's price is pre-ticked only when the PDF's own
+   text printed that number or the older list in the same upload had the code within 25%; a ×10 gap is flagged as a
+   dropped or extra zero (نوین تکنیک: 10.770.000.000 read as 1.077.000.000).
+11. **Seller's terms beside the list** («از لیست ۱۰ درصد کم بشه») set the list's factor (core `Pricelist::factor`).
+12. **No duplicate products.** Before a new product is made, the site's titles are searched for the exact code of the
+    same maker (core `on_site_title`); the same product listed twice takes the row's price on every listing.
 9. **A borrowed photo must be the same maker and the same kind** (core: `Pricelist::photo_fits`); otherwise the
    new product stays a draft without a photo, and the automatic publisher leaves it alone.
 
