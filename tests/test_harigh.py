@@ -59,3 +59,27 @@ def test_card_is_not_corrected_to_a_brand():
     fix_names(rows, OFFERS)
     assert "کارت" in rows[0]["name"] and "کارا" not in rows[0]["name"]
     assert rows[1]["name"].startswith("اسپری") and rows[2]["name"].startswith("دتکتور")
+
+
+def test_latin_brand_is_the_persian_brand():
+    offers = [{"offer_id": 9, "name": "دتکتور دودی فتوالکتریک مدل ZI-S 820 برند زیتکس", "sku": "", "toman": 1699000,
+               "brand": "زیتکس"}]
+    r = _row("ZI-S 820", "دتکتور دودی فتوالکتریک", 1990000)
+    r["brand"] = "ZITEX"
+    out = m.match([r], offers, use_model=False)["rows"][0]
+    assert out["status"] == "green" and "برند" not in (out.get("note") or "")
+
+
+def test_series_is_not_a_brand():
+    offers = [{"offer_id": 9, "name": "چراغ ریموت تسلا", "sku": "", "toman": 169000, "brand": "تسلا"}]
+    r = {"key": "NX1", "model": "", "name": "چراغ ریموت", "brand": "Revenant series", "price": "2490000", "unit": "rial",
+         "toman": 249000, "file": "a"}
+    out = m.match([r], offers, use_model=False)["rows"][0]
+    assert "برند کالای پیشنهادی" not in (out.get("note") or "")
+
+
+def test_dash_number_is_a_longer_code():
+    offers = [{"offer_id": 1, "name": "کنترل پنل 8 زون متعارف Tesla مدل TCP-8", "sku": "", "toman": 25682000},
+              {"offer_id": 2, "name": "کنترل پنل اعلام حریق تسلا مدل TCP 8-18", "sku": "", "toman": 25402000}]
+    out = m.match([_row("TCP - 8", "کنترل پنل 8 زون", 28400000)], offers, use_model=False)["rows"][0]
+    assert out["status"] == "green" and out["offers"][0]["offer_id"] == 1

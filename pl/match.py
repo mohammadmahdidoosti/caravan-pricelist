@@ -38,7 +38,10 @@ MAX_MODEL_CALLS = 600
 
 def _brand_words(row: dict) -> set:
     """Significant words of the brand read from the list ('ناردین پلیمر اسپادانا' -> ناردین, پلیمر, اسپادانا)."""
-    lw, _ = words_nums(row.get("brand") or "")
+    b = str(row.get("brand") or "")
+    if re.search(r"\bseries\b|(^|\s)سری(\s|$)", b, re.I):
+        return set()                                 # (2 Dec) «Revenant series» is Tesla's product line, not a maker
+    lw, _ = words_nums(b)
     return {w for w in lw if len(w) >= 3 and w not in _BRAND_STOP}
 
 
@@ -69,12 +72,38 @@ def _other_brand(row: dict, offer: dict) -> str:
     return ob
 
 
+_LAT = [("sh", "ش"), ("ch", "چ"), ("kh", "خ"), ("zh", "ژ"), ("gh", "ق"), ("ph", "ف"), ("th", "ت"), ("x", "کس"),
+        ("ck", "ک"), ("b", "ب"), ("p", "پ"), ("t", "ت"), ("j", "ج"), ("d", "د"), ("r", "ر"), ("z", "ز"), ("s", "س"),
+        ("f", "ف"), ("q", "ق"), ("k", "ک"), ("c", "ک"), ("g", "گ"), ("l", "ل"), ("m", "م"), ("n", "ن"), ("h", "ه")]
+_FA_FOLD = str.maketrans({"ث": "س", "ص": "س", "ذ": "ز", "ض": "ز", "ظ": "ز", "ط": "ت", "غ": "ق", "ح": "ه", "گ": "ک"})
+
+
+def _skeleton(t: str) -> str:
+    """(2 Dec) The consonants of a brand, Latin or Persian: «ZITEX» and «زیتکس» -> «زتکس», «TESLA» and «تسلا» -> «تسل».
+    The list prints the maker in Latin, the site's brand is Persian; vowels are written differently in each."""
+    t = norm_text(t)
+    if re.search(r"[a-z]", t):
+        t = re.sub(r"[^a-z]", "", t)
+        for la, fa in _LAT:
+            t = t.replace(la, fa)
+        t = re.sub(r"[a-z]", "", t)                    # vowels, w, v, y
+    else:
+        t = re.sub(r"[^؀-ۿ]", "", t)
+        t = re.sub(r"[اآأإیيوعءئؤ]", "", t)
+    return t.translate(_FA_FOLD)
+
+
 def _same_brand_text(a: str, b: str) -> bool:
     """(26 Nov) The reader joins or misspells a brand: «آریاناتوین», «آریانوین» for «آریانا نوین». Compared without
     spaces, close spellings are the same maker."""
     from difflib import SequenceMatcher
     fold = str.maketrans("گ", "ک")                       # (27 Nov) «روگاگستر» in the catalog, «روکا گستر» on the site
     x, y = (re.sub(r"\s+", "", norm_text(t)).translate(fold) for t in (a, b))
+    # (2 Dec) «ZITEX» in the list, «زیتکس» on the site: the same consonants (each half of «سنس (SENS)» counts)
+    for pa in [a] + re.findall(r"[A-Za-z]{3,}", a):
+        ka = _skeleton(pa)
+        if len(ka) >= 2 and any(ka == _skeleton(pb) for pb in [b] + re.findall(r"[A-Za-z]{3,}|[؀-ۿ]{3,}", b)):
+            return True
     if len(x) < 4 or len(y) < 4:
         return False
     if x in y or y in x or SequenceMatcher(None, x, y).ratio() >= 0.75:
