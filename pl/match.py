@@ -38,10 +38,7 @@ MAX_MODEL_CALLS = 600
 
 def _brand_words(row: dict) -> set:
     """Significant words of the brand read from the list ('ناردین پلیمر اسپادانا' -> ناردین, پلیمر, اسپادانا)."""
-    b = str(row.get("brand") or "")
-    if re.search(r"\bseries\b|(^|\s)سری(\s|$)", b, re.I):
-        return set()                                 # (2 Dec) «Revenant series» is Tesla's product line, not a maker
-    lw, _ = words_nums(b)
+    lw, _ = words_nums(row.get("brand") or "")
     return {w for w in lw if len(w) >= 3 and w not in _BRAND_STOP}
 
 
@@ -423,7 +420,8 @@ def _settle_hits(row: dict, key: str, hits: list[dict]) -> tuple[list[dict], str
     2. The rest are the same product twice on the site (a crawled «ZI-S815» and a draft «ZI-S 815» made from an earlier
        list): same code, same numbers. The one whose current price is nearest the row's is the match; the others are
        named in the note so the duplicates can be merged."""
-    tails = [code_tail(o["_hay"], key) for o in hits]
+    # the name alone: a SKU written after the name («… TCP-2» + «TS1203») is not a longer code
+    tails = [code_tail(o.get("name", "") if contains_model(o.get("name", ""), key) else o["_hay"], key) for o in hits]
     if any(tails) and not all(tails):
         hits = [o for o, t in zip(hits, tails) if not t]
     if len(hits) < 2:
@@ -435,6 +433,28 @@ def _settle_hits(row: dict, key: str, hits: list[dict]) -> tuple[list[dict], str
     best = min(hits, key=lambda o: abs(math.log(t / float(o["toman"]))) if t and o.get("toman") else 9e9)
     others = [o for o in hits if o is not best]
     return [best], "کالای تکراری در سایت (هم‌مدل): " + "، ".join(o.get("name", "") for o in others[:3])
+
+
+def _series_brands(rows: list[dict], offers: list[dict]) -> None:
+    """(2 Dec) Tesla's page prints its product line, not its name: the brand read is «Revenant series» (or «SB -Revenant
+    series»). The supplier's products that carry the line's name tell the maker (تسلا); the row takes that brand, so a
+    Sens product is still «another brand» and Tesla's own «چراغ ریموت تسلا» is not."""
+    cache: dict = {}
+    for r in rows:
+        b = str(r.get("brand") or "")
+        m = re.search(r"([A-Za-z][A-Za-z]{3,})\s+series", b, re.I) or re.search(r"سری\s+([؀-ۿ]{3,})", b)
+        if not m:
+            continue
+        line = m.group(1).lower()
+        if line not in cache:
+            from collections import Counter
+            c = Counter(str(o.get("brand") or "").strip() for o in offers
+                        if line in norm_text(o.get("name", "")).split() or line in norm_text(o.get("name", "")))
+            c.pop("", None)
+            cache[line] = c.most_common(1)[0][0] if c and c.most_common(1)[0][1] >= 2 else ""
+        if cache[line]:
+            r["brand_read"] = b
+            r["brand"] = cache[line]
 
 
 def _dedupe_rows(rows: list[dict]) -> list[dict]:
@@ -480,6 +500,7 @@ def match(rows: list[dict], offers: list[dict], aliases: dict | None = None, big
         by_id[str(o.get("offer_id"))] = o
     out, todo, usd = [], [], 0.0
     rows = _dedupe_rows(rows)
+    _series_brands(rows, offers)
     brands = _name_brands(offers)
     for o in offers:                                     # which of the makers each product carries, once
         o["_mk"] = {m for m in brands["all"] if m == o["_nb"] or _has_words(m, o["_nn"])}   # substring: «ال ام سی» in a name

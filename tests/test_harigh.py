@@ -70,16 +70,29 @@ def test_latin_brand_is_the_persian_brand():
     assert out["status"] == "green" and "برند" not in (out.get("note") or "")
 
 
-def test_series_is_not_a_brand():
-    offers = [{"offer_id": 9, "name": "چراغ ریموت تسلا", "sku": "", "toman": 169000, "brand": "تسلا"}]
-    r = {"key": "NX1", "model": "", "name": "چراغ ریموت", "brand": "Revenant series", "price": "2490000", "unit": "rial",
+def test_series_takes_its_makers_brand():
+    offers = [{"offer_id": 9, "name": "چراغ ریموت تسلا", "sku": "", "toman": 169000, "brand": "تسلا"},
+              {"offer_id": 8, "name": "کنترل پنل ۱۰ زون Revenant series(ABS) TCP-10 برند تسلا", "sku": "", "toman": 1, "brand": "تسلا"},
+              {"offer_id": 7, "name": "آژیر فلاشر تسلا مدل SB-Revenant series", "sku": "", "toman": 1, "brand": "تسلا"},
+              {"offer_id": 6, "name": "دتکتور دودی اپتیکال SENS سنس مدل S6-CSD-200", "sku": "", "toman": 1111000, "brand": "سنس (SENS)"}]
+    a = {"key": "NX1", "model": "", "name": "چراغ ریموت", "brand": "Revenant series", "price": "2490000", "unit": "rial",
          "toman": 249000, "file": "a"}
-    out = m.match([r], offers, use_model=False)["rows"][0]
-    assert "برند کالای پیشنهادی" not in (out.get("note") or "")
+    b = {"key": "NX2", "model": "SD", "name": "دتکتور دودی اپتیکال", "brand": "Revenant series", "price": "16900000",
+         "unit": "rial", "toman": 1690000, "file": "a"}
+    out = {r["key"]: r for r in m.match([a, b], offers, use_model=False)["rows"]}
+    assert "برند کالای پیشنهادی" not in (out["NX1"].get("note") or "")
+    assert out["NX2"]["status"] != "green"
 
 
 def test_dash_number_is_a_longer_code():
     offers = [{"offer_id": 1, "name": "کنترل پنل 8 زون متعارف Tesla مدل TCP-8", "sku": "", "toman": 25682000},
               {"offer_id": 2, "name": "کنترل پنل اعلام حریق تسلا مدل TCP 8-18", "sku": "", "toman": 25402000}]
     out = m.match([_row("TCP - 8", "کنترل پنل 8 زون", 28400000)], offers, use_model=False)["rows"][0]
+    assert out["status"] == "green" and out["offers"][0]["offer_id"] == 1
+
+
+def test_sku_after_the_name_is_not_a_tail():
+    offers = [{"offer_id": 1, "name": "کنترل پنل 2 زون متعارف Tesla مدل TCP-2", "sku": "TS1203", "toman": 25075000},
+              {"offer_id": 2, "name": "کنترل پنل اعلام حریق تسلا مدل TCP 2-18", "sku": "", "toman": 24802000}]
+    out = m.match([_row("TCP - 2", "کنترل پنل 2 زون", 27800000)], offers, use_model=False)["rows"][0]
     assert out["status"] == "green" and out["offers"][0]["offer_id"] == 1
