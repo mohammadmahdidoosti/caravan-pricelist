@@ -159,3 +159,11 @@ def test_page_maker_settles_same_name():
     got = _tesla_page([("", "اسپری دود", 699000)])
     r = got["اسپری دود"]
     assert r["status"] == "green" and r["offers"][0]["offer_id"] == 33
+
+
+def test_code_head_read_as_brand():
+    got = _tesla_page([])
+    r = {"key": "110", "model": "110", "name": "آژیر فلاشر ۲۴ ولت", "brand": "SB", "price": "16900000", "unit": "rial",
+         "toman": 1690000, "file": "t.jpg"}
+    out = m.match([r], [dict(o) for o in TESLA], use_model=False)["rows"][0]
+    assert out["model"] == "SB-110" and out["status"] == "green" and out["offers"][0]["offer_id"] == 35

@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from . import llm
 import math
 
-from .text import FA_DIGITS, COUNT_WORDS, to_toman, code_head, code_tail, contains_model, model_key, norm_text, same_by_name, weak_key, words_nums
+from .text import FA_DIGITS, COUNT_WORDS, to_toman, code_head, code_tail, contains_model, model_key, norm_text, row_key, same_by_name, weak_key, words_nums
 
 log = logging.getLogger(__name__)
 
@@ -487,6 +487,17 @@ def _one_letter_off(key: str, offers: list[dict]) -> list[tuple[dict, str]]:
     return out
 
 
+def _code_from_brand(rows: list[dict]) -> None:
+    """(2 Dec) Tesla's table prints «SB» in one column and «110» in the next: the reader puts the prefix in the brand
+    («SB», «RL», «MCP») and the number in the model. A brand of 1-4 Latin capitals beside a number is the code's head:
+    the model becomes «SB-110» and the brand is left to the page."""
+    for r in rows:
+        b, mdl = str(r.get("brand") or "").strip(), str(r.get("model") or "").strip()
+        if re.fullmatch(r"[A-Z]{1,4}", b) and re.fullmatch(r"\d{2,5}[A-Z]?", mdl.translate(FA_DIGITS)):
+            r["brand_read"], r["model"], r["brand"] = b, f"{b}-{mdl}", ""
+            r["key"] = row_key(r["model"], r.get("name", ""))
+
+
 def _page_brands(out: list[dict], by_id: dict) -> dict:
     """(2 Dec) The maker of each photographed page, from its sure (model-code) matches: on Harigh Najat's Ariak page
     «اسپری دود» is Ariak's spray, on the Tesla page it is Tesla's. A page counts when 3+ sure rows agree 70%+."""
@@ -502,6 +513,16 @@ def _page_brands(out: list[dict], by_id: dict) -> dict:
     for f, c in per.items():
         b, n = c.most_common(1)[0]
         if n >= 3 and n >= 0.7 * sum(c.values()):
+            pages[f] = b
+    # a page whose maker is printed in the brand column of its rows («ARIAK» eight times)
+    rb: dict[str, Counter] = {}
+    for r in out:
+        b = str(r.get("brand") or "").strip()
+        if b and not re.fullmatch(r"[A-Z]{1,4}", b):
+            rb.setdefault(r.get("file", ""), Counter())[b] += 1
+    for f, c in rb.items():
+        b, n = c.most_common(1)[0]
+        if f not in pages and n >= 3 and n >= 0.6 * sum(c.values()):
             pages[f] = b
     return pages
 
@@ -597,6 +618,7 @@ def match(rows: list[dict], offers: list[dict], aliases: dict | None = None, big
         o["_nb"], o["_nn"] = norm_text(o.get("brand") or ""), norm_text(o.get("name", ""))
         by_id[str(o.get("offer_id"))] = o
     out, todo, usd = [], [], 0.0
+    _code_from_brand(rows)
     rows = _dedupe_rows(rows)
     _series_brands(rows, offers)
     brands = _name_brands(offers)
