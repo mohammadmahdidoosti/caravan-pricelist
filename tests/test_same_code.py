@@ -158,3 +158,11 @@ def test_a_far_reading_waits_unless_confirmed():
     assert "بررسی کنید" not in (r.get("note") or "")
     r = m.match([dict(row, prev_toman=100000000)], [dict(o) for o in offs], use_model=False)["rows"][0]
     assert "بررسی کنید" not in (r.get("note") or "")
+
+
+def test_rtl_text_layer_code_and_dot_prices():
+    from pl.read import _tokens, _prices_in
+    assert _tokens("SMART-MIG-200 S") <= _tokens("15 MAG/MIG تکفاز S -200MIG-SMART 1.156.000.000")
+    assert _tokens("R-INV-250 V") - _tokens("648.000.000 R-INV-250 CELL/AR")
+    assert _prices_in("جوش 1250 آمپر 12.53 SERIES INV-SUB-POWER 10.770.000.000") == [10770000000]
+    assert _prices_in("قیمت 1,250,000 و 12.53") == [1250000]

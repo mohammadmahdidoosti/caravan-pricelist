@@ -959,12 +959,39 @@ def _line_prices(tp, W: float, code: str) -> list[int] | None:
     s = tp.search(code, match_case=False)
     hit = s.get_next()
     if not hit:
-        return None
+        return _line_prices_by_tokens(tp, code)
     i, n = hit
     boxes = [tp.get_charbox(j) for j in range(i, i + n)]
     y0, y1 = min(b[1] for b in boxes), max(b[3] for b in boxes)
     line = str(tp.get_text_bounded(0, y0 - 1, W, y1 + 1) or "").translate(FA_DIGITS).replace("٬", ",")
-    return [int(g.replace(",", "")) for g in re.findall(r"(?<![\d,])\d{1,3}(?:,\d{3})+(?![\d,])", line)]
+    # (2 Dec, نوین تکنیک) «10.770.000.000»: a price grouped with dots is a price too (a «12.53» series number is not)
+    got = re.findall(r"(?<![\d,.])\d{1,3}(?:,\d{3})+(?![\d,]|\.\d)|(?<![\d,.])\d{1,3}(?:\.\d{3}){2,}(?![\d.]|,\d)", line)
+    return [int(re.sub(r"\D", "", g)) for g in got]
+
+
+def _prices_in(line: str) -> list[int]:
+    line = line.translate(FA_DIGITS).replace("٬", ",")
+    got = re.findall(r"(?<![\d,.])\d{1,3}(?:,\d{3})+(?![\d,]|\.\d)|(?<![\d,.])\d{1,3}(?:\.\d{3}){2,}(?![\d.]|,\d)", line)
+    return [int(re.sub(r"\D", "", g)) for g in got]
+
+
+def _tokens(t: str) -> set:
+    """A code's letter and digit runs: «-200MIG-SMART» and «SMART-MIG-200» are {SMART, MIG, 200}."""
+    return {x for x in re.findall(r"[A-Z]+|\d+", t.upper()) if not (x.isdigit() and len(x) < 3)}
+
+
+def _code_lines(tp, code: str) -> list[list[int]]:
+    """(2 Dec, نوین تکنیک) An RTL page's text layer writes a Latin code backwards and glued («SMART-MIG-200 S» is
+    «S -200MIG-SMART»): the prices of every text line holding all the code's letter and digit runs, in any order."""
+    want = _tokens(code)
+    if not want:
+        return []
+    return [_prices_in(line) for line in re.split(r"[\r\n]+", str(tp.get_text_range() or "")) if want <= _tokens(line)]
+
+
+def _line_prices_by_tokens(tp, code: str) -> list[int] | None:
+    lines = _code_lines(tp, code)
+    return lines[0] if len(lines) == 1 else None
 
 
 _PRICE_TOK = re.compile(r"\d{1,3}(?:,\d{3})+")
@@ -1096,6 +1123,12 @@ def _check_with_text(files: list[Path], rows: list[dict], unit_hint: str) -> Non
             except Exception as e:                       # noqa: BLE001
                 log.warning("line price %s: %s", code, e)
                 got = None
+            # the price read is printed on a line holding the code (a sibling «(WC)» line may hold another one)
+            if any(int(raw) in ps for ps in _code_lines(pages[r["file"]][0], code)):
+                r["text_ok"] = True
+                if "خواندن دوم" in str(r.get("check") or ""):
+                    r.pop("check", None)
+                continue
             if got is not None and len(got) == 1:
                 r["text_ok"] = True                      # the price is the PDF's own printed number
                 if int(raw) != got[0]:
