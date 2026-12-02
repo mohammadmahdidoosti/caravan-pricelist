@@ -8,6 +8,27 @@ service turns it into rows matched to **that supplier's own offers** on the site
 Reading and matching are copied (and trimmed) from `product-crawler` (`crawler/pricelist.py`), so the two stay
 independent: this service never touches the site's database and never writes prices.
 
+## Principles (owner, 2 Dec 2026)
+
+Every lesson from a reviewed list becomes a rule here and a test in `tests/`, so the next list needs less watching.
+
+1. **The catalog is the reference** for prices and names. A sure row is applied at the catalog's price even when it
+   is far from the site's; only a doubtful *reading* waits for a person.
+2. **A code beats a name.** A row's own model code found in exactly one product of the right maker is green, also a
+   short code (SD, HDS, SHD) — unless the two are different kinds (smoke / heat / multi / gas / CO).
+3. **One code can be several products** (S2-200 smoke, heat, multi; 8-Zone of two makers). Each keeps its own row
+   (stable key `CODE~hash`); the site product goes to the row that fits it; a sibling gets the product whose code is
+   its code with the kind letters inside (S2-CMD-200), else it is new.
+4. **One product, one row.** A product a sure row holds is not guessed for another row.
+5. **A guess far from the catalog's price is another product**: a name match (not a code, not a person's pick)
+   more than 50% away with another code, or more than 100% (50% for a yellow guess) with none, becomes new.
+6. **No price, no question.** «استعلام» / «سفارشی» rows are set aside, never asked about.
+7. **One maker in two scripts** («sens» = «سنس», «Tesla» = «تسلا»).
+8. **Read again only where needed.** A page that lost rows (codes its second reading saw with a price its rows
+   lack) is read again alone, once; an empty answer (a model gone or down) never replaces a real reading.
+9. **A borrowed photo must be the same maker and the same kind** (core: `Pricelist::photo_fits`); otherwise the
+   new product stays a draft without a photo, and the automatic publisher leaves it alone.
+
 ## API
 
 | | |
