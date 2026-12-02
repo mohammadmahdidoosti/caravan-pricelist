@@ -459,11 +459,15 @@ def _settle_hits(row: dict, key: str, hits: list[dict]) -> tuple[list[dict], str
     if len(hits) < 2:
         return hits, ""
     nums = {o["_wn"][1] for o in hits}
-    if len(nums) != 1:
+    exact = not any(longer) and not any(_kind_clash(hits[0].get("name", ""), o.get("name", "")) for o in hits[1:])
+    if len(nums) != 1 and not exact:
         return hits, ""
+    # (2 Dec, ابزار رسا) «H6062», «H-6062 15 سانتی‌متری» and «H-6062، 21 ولت» are one Hyundai saw listed three times:
+    # the same exact code, nothing longer, the same kind. Their other numbers are how each was described.
     t = row.get("toman")
     best = min(hits, key=lambda o: abs(math.log(t / float(o["toman"]))) if t and o.get("toman") else 9e9)
     others = [o for o in hits if o is not best]
+    row["same"] = [o.get("offer_id") for o in others]    # the seller's offers on the duplicates take the price too
     return [best], "کالای تکراری در سایت (هم‌مدل): " + "، ".join(o.get("name", "") for o in others[:3])
 
 
@@ -662,6 +666,7 @@ def match(rows: list[dict], offers: list[dict], aliases: dict | None = None, big
                 hits, dup = _settle_hits(r, k, hits)
                 if dup:
                     res["note"] = "؛ ".join(x for x in (res.get("note") or "", dup) if x)
+                    res["same"] = r.pop("same", [])
             if len(hits) == 1:
                 res.update(status="green", how="model", offers=[_brief(hits[0])])
             elif hits:

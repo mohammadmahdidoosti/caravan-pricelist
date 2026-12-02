@@ -134,3 +134,16 @@ def test_a_code_with_the_kind_letters_inside_is_a_suggestion():
     assert out["دتکتور دودی"]["status"] == "green" and out["دتکتور دودی"]["offers"][0]["offer_id"] == 1
     assert out["دتکتور مولتی"]["status"] == "yellow" and out["دتکتور مولتی"]["offers"][0]["offer_id"] == 2
     assert out["دتکتور حرارتی ثابت"]["status"] == "new"
+
+
+def test_one_product_listed_three_times_takes_the_price_on_all():
+    offs = [{"offer_id": 1, "name": "اره زنجیری شارژی هیوندای 21 ولت مدل H6062", "sku": "", "toman": 15599000, "brand": "هیوندای"},
+            {"offer_id": 2, "name": "مینی اره زنجیری شارژی هیوندای 15 سانتی‌متری مدل H-6062", "sku": "", "toman": 14000000, "brand": "هیوندای"},
+            {"offer_id": 3, "name": "مینی اره زنجیری شارژی 21 ولت هیوندای مدل H-6062، 1", "sku": "", "toman": 15000000, "brand": "هیوندای"}]
+    r = m.match([_row("H-6062", "مینی اره زنجیری شارژی H-6062 21Volt", 16999000, "")], offs, use_model=False)["rows"][0]
+    assert r["status"] == "green" and r["offers"][0]["offer_id"] == 1 and sorted(r["same"]) == [2, 3]
+
+
+def test_out_of_stock_written_in_the_name():
+    r = merge([_raw("HG-2208", "ژنراتور اینورتر HG-2208 2.2Kw (ناموجود)", 1259990000, "هیوندای")])[0]
+    assert r["stock"] == "no" and "ناموجود" not in r["name"]
