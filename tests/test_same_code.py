@@ -194,3 +194,22 @@ def test_a_pale_tinted_page_gets_no_cut_out_but_white_and_strong_pages_do():
     assert not pale_page(page((255, 255, 255)), box)      # white page
     assert not pale_page(page((90, 60, 160)), box)        # strong purple page: cut as before
     assert not pale_page(page((225, 225, 225)), box)      # light grey page
+
+
+def test_a_product_left_on_the_catalogs_grey_tile_is_no_photo_but_a_clean_cut_is():
+    from PIL import Image, ImageDraw
+    from pl.photo import on_tile
+    tile = Image.new("RGB", (400, 400), (255, 255, 255))
+    d = ImageDraw.Draw(tile)
+    d.rectangle((60, 60, 340, 340), fill=(170, 180, 195))      # the catalog's grey-blue square (نوین تکنیک)
+    d.rectangle((120, 110, 280, 300), fill=(60, 70, 90))       # the welder on it
+    assert on_tile(tile)
+    clean = Image.new("RGB", (400, 400), (255, 255, 255))
+    d = ImageDraw.Draw(clean)
+    d.rectangle((120, 110, 280, 300), fill=(60, 70, 90))       # a box-shaped product, cut clean
+    d.ellipse((100, 280, 140, 320), fill=(20, 20, 20))
+    d.ellipse((260, 280, 300, 320), fill=(20, 20, 20))
+    assert not on_tile(clean)
+    thin = Image.new("RGB", (400, 400), (255, 255, 255))
+    ImageDraw.Draw(thin).line((50, 350, 350, 50), fill=(40, 40, 40), width=8)   # a screwdriver
+    assert not on_tile(thin)

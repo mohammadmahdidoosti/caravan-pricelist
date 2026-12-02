@@ -153,6 +153,28 @@ def pale_page(img: Image.Image, box: list[float]) -> bool:
     return bool(bg) and min(bg) > 150 and max(bg) - min(bg) > 12
 
 
+def on_tile(pic: Image.Image) -> bool:
+    """(2 Dec, نوین تکنیک) True when the cut-out is the product still sitting on the catalog's own square tile (a
+    grey-blue box around a welder): the edge of what was kept is one flat colour that is not white. A real cut-out
+    touches its edge only where the product does, so most of that edge is white."""
+    im = pic.convert("RGB").resize((128, 128))
+    px = im.load()
+    W, H = im.size
+    xs = [x for x in range(W) for y in range(0, H, 4) if min(px[x, y]) < 238]
+    ys = [y for y in range(H) for x in range(0, W, 4) if min(px[x, y]) < 238]
+    if not xs or not ys:
+        return False
+    x0, x1, y0, y1 = min(xs) + 1, max(xs) - 1, min(ys) + 1, max(ys) - 1
+    if x1 - x0 < 10 or y1 - y0 < 10:
+        return False
+    edge = [px[x, y] for x in range(x0, x1) for y in (y0, y1)] + [px[x, y] for y in range(y0, y1) for x in (x0, x1)]
+    med = tuple(sorted(c[i] for c in edge)[len(edge) // 2] for i in range(3))
+    if min(med) >= 238:
+        return False
+    same = sum(1 for c in edge if sum(abs(c[i] - med[i]) for i in range(3)) < 30)
+    return same >= 0.7 * len(edge)
+
+
 def photo_ok(pic: Image.Image) -> bool:
     """(2 Dec, ابزار رسا) A cut-out fit to publish: something is there, and it is not a pale tinted page (a pink catalog
     page cut out with the product turned white). The automatic publisher puts any draft with a photo on the site.
@@ -246,8 +268,8 @@ def catalog_photo(path: Path, page: int, name: str) -> tuple[bytes | None, list[
         log.info("catalog photo for %s skipped: a pale tinted page", name)
         return None, box, usd
     pic = make(img, box)
-    if not photo_ok(pic):
-        log.info("catalog photo for %s rejected (blank, a line, or a flat tint)", name)
+    if not photo_ok(pic) or on_tile(pic):
+        log.info("catalog photo for %s rejected (blank, a flat tint, or still on the catalog's tile)", name)
         return None, box, usd
     buf = io.BytesIO()
     pic.save(buf, "WEBP", quality=88)
