@@ -32,6 +32,8 @@ Every lesson from a reviewed list becomes a rule here and a test in `tests/`, so
 11. **Seller's terms beside the list** («از لیست ۱۰ درصد کم بشه») set the list's factor (core `Pricelist::factor`).
 12. **No duplicate products.** Before a new product is made, the site's titles are searched for the exact code of the
     same maker (core `on_site_title`); the same product listed twice takes the row's price on every listing.
+13. **A doubtful photo is no photo.** The automatic publisher publishes any draft with a photo, so a catalog
+    cut-out that is blank, a line, or one flat tint (a pink page) is dropped; the page's own tint is background.
 9. **A borrowed photo must be the same maker and the same kind** (core: `Pricelist::photo_fits`); otherwise the
    new product stays a draft without a photo, and the automatic publisher leaves it alone.
 

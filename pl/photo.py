@@ -64,12 +64,15 @@ def _object_box(im: Image.Image) -> tuple[int, int, int, int] | None:
     small = im.resize((gw, gh), Image.BILINEAR)
     hsv = small.convert("HSV").load()
     px = small.load()
+    bg = _border_colour(small)
     on = [[False] * gw for _ in range(gh)]
     for y in range(gh):
         for x in range(gw):
             r, g, b = px[x, y]
-            # not white, not strongly coloured, not black (titles are printed in black; PVC is grey/white)
-            on[y][x] = min(r, g, b) < 238 and hsv[x, y][1] < 70 and max(r, g, b) > 75
+            # not white, not strongly coloured, not black (titles are printed in black; PVC is grey/white), and
+            # (2 Dec, ابزار رسا) not the page's own tint: a pale pink page is the background, not the product
+            on[y][x] = min(r, g, b) < 238 and hsv[x, y][1] < 70 and max(r, g, b) > 75 \
+                and not (bg and abs(r - bg[0]) + abs(g - bg[1]) + abs(b - bg[2]) < 36)
     seen = [[False] * gw for _ in range(gh)]
     best, best_box, best_cells = 0, None, []
     for y0 in range(gh):
@@ -124,6 +127,38 @@ def _object_box(im: Image.Image) -> tuple[int, int, int, int] | None:
     keep = keep.filter(ImageFilter.MaxFilter(3))   # close small holes, keep edges
     _object_box.mask = keep.resize((w, h), Image.BILINEAR)
     return max(0, x0 * step - step), max(0, y0 * step - step), min(w, (x1 + 2) * step), min(h, (y1 + 2) * step)
+
+
+def _border_colour(im: Image.Image) -> tuple[int, int, int] | None:
+    """The colour most of a picture's border has (its background), when it is not white; None for a white page."""
+    w, h = im.size
+    px = im.load()
+    edge = [px[x, y] for x in range(w) for y in (0, h - 1)] + [px[x, y] for y in range(h) for x in (0, w - 1)]
+    edge = [tuple(c[:3]) for c in edge]
+    med = tuple(sorted(c[i] for c in edge)[len(edge) // 2] for i in range(3))
+    near = sum(1 for c in edge if sum(abs(c[i] - med[i]) for i in range(3)) < 36)
+    if near < 0.6 * len(edge) or min(med) >= 238:
+        return None
+    return med
+
+
+def photo_ok(pic: Image.Image) -> bool:
+    """(2 Dec, ابزار رسا) A cut-out fit to publish: something is there (not a blank square or a thin line), and it is
+    not one flat tint (a pink page cut out with the product turned white). The automatic publisher puts any draft
+    with a photo on the site, so a doubtful photo is no photo."""
+    small = pic.convert("RGB").resize((64, 64))
+    px = list(small.getdata())
+    ink = [c for c in px if min(c) < 235]
+    if len(ink) < 0.04 * len(px):
+        return False
+    import statistics
+    spread = sum(statistics.pstdev([c[i] for c in ink]) for i in range(3)) / 3
+    tinted = sum(1 for c in ink if max(c) - min(c) > 25 and min(c) > 150)   # pale coloured fill
+    if spread < 18 or tinted > 0.6 * len(ink):
+        return False
+    ys = [i // 64 for i, c in enumerate(px) if min(c) < 235]
+    xs = [i % 64 for i, c in enumerate(px) if min(c) < 235]
+    return (max(xs) - min(xs)) >= 8 and (max(ys) - min(ys)) >= 8     # a line is not a product
 
 
 def make(img: Image.Image, box: list[float], size: int = 1000) -> Image.Image:
@@ -202,6 +237,9 @@ def catalog_photo(path: Path, page: int, name: str) -> tuple[bytes | None, list[
     if not box:
         return None, None, usd
     pic = make(img, box)
+    if not photo_ok(pic):
+        log.info("catalog photo for %s rejected (blank, a line, or a flat tint)", name)
+        return None, box, usd
     buf = io.BytesIO()
     pic.save(buf, "WEBP", quality=88)
     return buf.getvalue(), box, usd

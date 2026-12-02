@@ -166,3 +166,15 @@ def test_rtl_text_layer_code_and_dot_prices():
     assert _tokens("R-INV-250 V") - _tokens("648.000.000 R-INV-250 CELL/AR")
     assert _prices_in("جوش 1250 آمپر 12.53 SERIES INV-SUB-POWER 10.770.000.000") == [10770000000]
     assert _prices_in("قیمت 1,250,000 و 12.53") == [1250000]
+
+
+def test_a_flat_tint_or_a_line_is_not_a_photo():
+    from PIL import Image, ImageDraw
+    from pl.photo import photo_ok
+    a = Image.new("RGB", (400, 400), (255, 255, 255))
+    d = ImageDraw.Draw(a)
+    d.rectangle((50, 50, 350, 350), fill=(250, 215, 220))
+    d.ellipse((120, 120, 280, 280), fill=(255, 255, 255))
+    b = Image.new("RGB", (400, 400), (255, 255, 255))
+    ImageDraw.Draw(b).line((50, 200, 350, 200), fill=(120, 120, 120), width=3)
+    assert not photo_ok(a) and not photo_ok(b)
