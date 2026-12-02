@@ -213,3 +213,15 @@ def test_a_product_left_on_the_catalogs_grey_tile_is_no_photo_but_a_clean_cut_is
     thin = Image.new("RGB", (400, 400), (255, 255, 255))
     ImageDraw.Draw(thin).line((50, 350, 350, 50), fill=(40, 40, 40), width=8)   # a screwdriver
     assert not on_tile(thin)
+
+
+def test_web_photos_on_white_are_preferred_over_a_makers_grey_square():
+    from PIL import Image, ImageDraw
+    from pl.websearch import white_bg, prefer_white
+    grey = Image.new("RGB", (300, 300), (150, 152, 160))
+    ImageDraw.Draw(grey).rectangle((80, 80, 220, 220), fill=(40, 90, 160))
+    white = Image.new("RGB", (300, 300), (255, 255, 255))
+    ImageDraw.Draw(white).rectangle((80, 80, 220, 220), fill=(40, 90, 160))
+    assert white_bg(white) and not white_bg(grey)
+    assert prefer_white([({"u": 1}, grey), ({"u": 2}, white)]) == [({"u": 2}, white)]
+    assert prefer_white([({"u": 1}, grey)]) == [({"u": 1}, grey)]      # nothing white: keep what there is

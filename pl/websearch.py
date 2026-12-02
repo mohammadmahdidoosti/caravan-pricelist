@@ -111,6 +111,21 @@ def _strong() -> str:
     return STRONG
 
 
+def white_bg(im: Image.Image) -> bool:
+    """The photo's border is white (or near): the site shows products on white. A maker's photo on a grey or coloured
+    square (huweld.ir's grey welders, 2 Dec) looks like the catalog's tile again on the site."""
+    small = im.convert("RGB").resize((64, 64))
+    px = small.load()
+    edge = [px[x, y] for x in range(64) for y in (0, 63)] + [px[x, y] for y in range(64) for x in (0, 63)]
+    return sum(1 for c in edge if min(c) >= 232) >= 0.8 * len(edge)
+
+
+def prefer_white(got: list) -> list:
+    """(2 Dec, نوین تکنیک) Candidates on a white background when there is any; otherwise all of them."""
+    white = [g for g in got if white_bg(g[1])]
+    return white or got
+
+
 def find(name: str, crop: Image.Image | None, model: str | None = None) -> tuple[Image.Image | None, str, float, int]:
     """(chosen photo, its url, model cost $, searches made). The query is the product name as the site will show it."""
     if not has_key():
@@ -119,6 +134,7 @@ def find(name: str, crop: Image.Image | None, model: str | None = None) -> tuple
     got = [(c, im) for c in cands for im in [_get(c["url"])] if im is not None]
     if not got:
         return None, "", 0.0, 1
+    got = prefer_white(got)
     content: list = [{"type": "text", "text": f"Product: {name}\n" + ("Picture 0 is the catalog's picture." if crop is not None
                                                                     else "There is no catalog picture: judge by the name, brand and model.")}]
     if crop is not None:
