@@ -110,3 +110,10 @@ def test_a_page_that_lost_rows_is_found():
     assert lost_rows(pg) == 0
     one_miss = {"rows": pg["rows"], "check": {"rows": [{"model": "ZZ-10", "price": "100"}]}}
     assert lost_rows(one_miss) == 0                      # one code alone may be the check's own misreading
+
+
+def test_an_empty_reading_never_replaces_a_real_one():
+    from pl.read import _failed_after
+    good = [{"model": "A-1", "price": "1"}] * 10
+    assert _failed_after([("m", good), ("m", None)]) and _failed_after([("m", good), ("m", good[:3])])
+    assert not _failed_after([("m", good), ("m", good[:8])])

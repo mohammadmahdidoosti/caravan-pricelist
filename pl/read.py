@@ -676,12 +676,21 @@ def load_readings(path: Path, files_dir: Path, unit_hint: str = "auto") -> dict:
         pg = dict(pg)
         pg["file"] = files_dir / pg["file"]
         pg["readings"] = [tuple(x) for x in pg["readings"]]
+        while len(pg["readings"]) > 1 and _failed_after(pg["readings"]):
+            pg["readings"].pop()                         # a reading that came back empty never replaces a real one
+            pg["refixed"] = False
         pg["rows"] = page_rows(pg)
         pages[label] = pg
     got = {"_pages": pages, "_other": d.get("other", []), "_raw": [], "failed": d.get("failed", []),
            "pages": d.get("n_pages", len(pages)), "calls": 0, "usd": 0.0, "cost": {}}
     remerge(got, unit_hint)
     return got
+
+
+def _failed_after(readings: list) -> bool:
+    """The last reading is empty (the model failed) or has under half the rows of the one before it."""
+    last, before = readings[-1][1] or [], readings[-2][1] or []
+    return len(last) < max(1, len(before) // 2)
 
 
 def lost_rows(pg: dict) -> int:
@@ -728,8 +737,13 @@ def read_lost(got: dict, most: int = 2) -> dict:
                 continue
             n = lost_rows(pg)
             pg["why"] = "؛ ".join(x for x in (pg.get("why") or "", f"{n} ردیف در خواندن جا افتاده بود") if x)
-            for k, v in read_stage(pg, pg["readings"][-1][0]).items():
+            model = pg["readings"][-1][0] if pg["readings"][-1][0] in ladder() else ladder()[-1]
+            for k, v in read_stage(pg, model).items():
                 spent[k] = spent.get(k, 0.0) + v
+            if _failed_after(pg["readings"]):
+                pg["readings"].pop()                     # the model failed: the old reading stands, try again later
+                pg["rows"] = page_rows(pg)
+                continue
             pg["refixed"] = True
         except Exception as e:                           # noqa: BLE001 - the old reading still stands
             log.warning("read lost %s: %s", pg.get("label"), e)
@@ -841,9 +855,16 @@ def climb(pg: dict, why: str = "") -> tuple[dict, int]:
         pg["why"] = f"{n} ردیف مشکوک (دو خواندن یکی نبود یا رقم قیمت کم بود)"
     models = ladder()
     while len(pg["readings"]) < len(models):
-        cost = read_stage(pg, models[len(pg["readings"])])
+        n = len(pg["readings"])
+        cost = read_stage(pg, models[n])
         for k, v in cost.items():
             spent[k] = spent.get(k, 0.0) + v
+        if n and _failed_after(pg["readings"]):
+            # (2 Dec) the stronger model answered nothing (gone from OpenRouter, down): keep the page as it was read
+            log.warning("climb %s: %s gave no rows; kept the earlier reading", pg.get("label"), models[n])
+            pg["readings"].pop()
+            pg["rows"] = page_rows(pg)
+            break
         if not bad_rows(pg["rows"]):
             break
     return spent, pg.pop("_calls", 0)
