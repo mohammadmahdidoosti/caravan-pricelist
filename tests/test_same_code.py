@@ -168,7 +168,7 @@ def test_rtl_text_layer_code_and_dot_prices():
     assert _prices_in("قیمت 1,250,000 و 12.53") == [1250000]
 
 
-def test_a_flat_tint_or_a_line_is_not_a_photo():
+def test_a_pink_page_or_nothing_is_not_a_photo_but_a_thin_tool_is():
     from PIL import Image, ImageDraw
     from pl.photo import photo_ok
     a = Image.new("RGB", (400, 400), (255, 255, 255))
@@ -176,5 +176,6 @@ def test_a_flat_tint_or_a_line_is_not_a_photo():
     d.rectangle((50, 50, 350, 350), fill=(250, 215, 220))
     d.ellipse((120, 120, 280, 280), fill=(255, 255, 255))
     b = Image.new("RGB", (400, 400), (255, 255, 255))
-    ImageDraw.Draw(b).line((50, 200, 350, 200), fill=(120, 120, 120), width=3)
-    assert not photo_ok(a) and not photo_ok(b)
+    ImageDraw.Draw(b).line((50, 200, 350, 200), fill=(120, 120, 120), width=6)   # a screwdriver is a real photo
+    c = Image.new("RGB", (400, 400), (255, 255, 255))
+    assert not photo_ok(a) and photo_ok(b) and not photo_ok(c)

@@ -143,22 +143,17 @@ def _border_colour(im: Image.Image) -> tuple[int, int, int] | None:
 
 
 def photo_ok(pic: Image.Image) -> bool:
-    """(2 Dec, ابزار رسا) A cut-out fit to publish: something is there (not a blank square or a thin line), and it is
-    not one flat tint (a pink page cut out with the product turned white). The automatic publisher puts any draft
-    with a photo on the site, so a doubtful photo is no photo."""
+    """(2 Dec, ابزار رسا) A cut-out fit to publish: something is there, and it is not a pale tinted page (a pink catalog
+    page cut out with the product turned white). The automatic publisher puts any draft with a photo on the site.
+    Thin products (screwdrivers, drill bits, allen keys) and light grey metal (wrenches, hole saws) are real photos:
+    a scan of 300 site photos flagged them by thinness or flat colour, and only the pink pages were wrong."""
     small = pic.convert("RGB").resize((64, 64))
     px = list(small.getdata())
     ink = [c for c in px if min(c) < 235]
-    if len(ink) < 0.04 * len(px):
+    if len(ink) < 0.01 * len(px):
         return False
-    import statistics
-    spread = sum(statistics.pstdev([c[i] for c in ink]) for i in range(3)) / 3
     tinted = sum(1 for c in ink if max(c) - min(c) > 25 and min(c) > 150)   # pale coloured fill
-    if spread < 18 or tinted > 0.6 * len(ink):
-        return False
-    ys = [i // 64 for i, c in enumerate(px) if min(c) < 235]
-    xs = [i % 64 for i, c in enumerate(px) if min(c) < 235]
-    return (max(xs) - min(xs)) >= 8 and (max(ys) - min(ys)) >= 8     # a line is not a product
+    return tinted <= 0.35 * len(ink)
 
 
 def make(img: Image.Image, box: list[float], size: int = 1000) -> Image.Image:
