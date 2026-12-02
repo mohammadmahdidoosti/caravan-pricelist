@@ -96,3 +96,18 @@ def test_sku_after_the_name_is_not_a_tail():
               {"offer_id": 2, "name": "کنترل پنل اعلام حریق تسلا مدل TCP 2-18", "sku": "", "toman": 24802000}]
     out = m.match([_row("TCP - 2", "کنترل پنل 2 زون", 27800000)], offers, use_model=False)["rows"][0]
     assert out["status"] == "green" and out["offers"][0]["offer_id"] == 1
+
+
+def test_zone_code_of_another_maker_and_series_code():
+    offers = [{"offer_id": 1, "name": "مرکز کنترل اعلام حریق ۶ زون دزلی مدل DZ-6 Zone (ABS)", "sku": "DZL-DZ6ZONEABS", "toman": 1, "brand": "دزلی"},
+              {"offer_id": 2, "name": "مرکز کنترل اعلام حریق ۶ زون آلفا دزلی مدل DZ-6 Zone (Alpha)", "sku": "", "toman": 1, "brand": "دزلی"},
+              {"offer_id": 3, "name": "مرکز کنترل ۶ زون سری MC5 مدل 6-Zone برند سنس", "sku": "b7e99ca3c392", "toman": 23700000, "brand": "سنس (SENS)"}]
+    out = m.match([_row("6-Zone", "مرکز کنترل ۶ زون سری MC5", 27700000)], offers, use_model=False)["rows"][0]
+    assert out["status"] == "green" and out["offers"][0]["offer_id"] == 3
+
+
+def test_one_letter_typo_in_site_code_is_suggested():
+    offers = [{"offer_id": 1, "name": "مرکز کنترل فلزی سیگما ۲۰ زون مدل SIGMS20 برند آریاک", "sku": "", "toman": 30507000},
+              {"offer_id": 2, "name": "مرکز کنترل فلزی سیگما ۲۴ زون مدل SIGMA24 برند آریاک", "sku": "", "toman": 31201000}]
+    out = m.match([_row("SIGMA20", "مرکز کنترل سیگما ۲۰ زون بدنه فولادی", 30700000)], offers, use_model=False)["rows"][0]
+    assert out["status"] == "yellow" and out["offers"][0]["offer_id"] == 1 and "یک حرف" in out["note"]

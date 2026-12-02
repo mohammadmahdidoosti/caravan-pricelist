@@ -51,6 +51,15 @@ def code_tail(text: str, key: str) -> str:
     return re.sub(r"[^A-Z0-9]", "", m.group(1)) if m else ""
 
 
+def code_head(text: str, key: str) -> str:
+    """(2 Dec) Latin letters joined to the code in front by a dash: «DZ-6 Zone» holds «6-Zone» as part of a longer
+    model «DZ-6ZONE». '' when the code stands alone."""
+    t = str(text or "").translate(FA_DIGITS).upper()
+    pat = r"(?:(?<![A-Z0-9])([A-Z]{1,5})[\-_/.])?(?<![A-Z0-9])" + r"[\s\-_/.&+]{0,3}".join(map(re.escape, key)) + r"(?![0-9])"
+    m = re.search(pat, t)
+    return (m.group(1) or "") if m else ""
+
+
 def weak_key(key: str) -> bool:
     """A code of digits only or of 4 characters or fewer is also a size: it alone never makes a match.
     (2 Dec) Three letters and a digit («TCP - 2», «ZXS1») are a model, not a size: not weak."""

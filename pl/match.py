@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from . import llm
 import math
 
-from .text import COUNT_WORDS, to_toman, code_tail, contains_model, norm_text, same_by_name, weak_key, words_nums
+from .text import COUNT_WORDS, to_toman, code_head, code_tail, contains_model, model_key, norm_text, same_by_name, weak_key, words_nums
 
 log = logging.getLogger(__name__)
 
@@ -421,9 +421,19 @@ def _settle_hits(row: dict, key: str, hits: list[dict]) -> tuple[list[dict], str
        list): same code, same numbers. The one whose current price is nearest the row's is the match; the others are
        named in the note so the duplicates can be merged."""
     # the name alone: a SKU written after the name («… TCP-2» + «TS1203») is not a longer code
-    tails = [code_tail(o.get("name", "") if contains_model(o.get("name", ""), key) else o["_hay"], key) for o in hits]
-    if any(tails) and not all(tails):
-        hits = [o for o, t in zip(hits, tails) if not t]
+    txt = [o.get("name", "") if contains_model(o.get("name", ""), key) else o["_hay"] for o in hits]
+    longer = [bool(code_tail(t, key) or code_head(t, key)) for t in txt]   # «TCP 2-18», «DZ-6 Zone» are other codes
+    if any(longer) and not all(longer):
+        hits = [o for o, x in zip(hits, longer) if not x]
+    if len(hits) > 1:
+        # another code printed in the row's name («مرکز کنترل ۶ زون سری MC5»): the products that carry it too
+        rk = norm_text(row.get("model") or "").upper()
+        extra = {model_key(c) for c in re.findall(r"[A-Za-z]{1,4}\d{1,4}[A-Za-z]?", str(row.get("name") or ""))}
+        extra = {c for c in extra if len(c) >= 2 and c not in model_key(rk)}
+        if extra:
+            both = [o for o in hits if all(contains_model(o["_hay"], c) for c in extra)]
+            if both:
+                hits = both
     if len(hits) < 2:
         return hits, ""
     nums = {o["_wn"][1] for o in hits}
@@ -455,6 +465,25 @@ def _series_brands(rows: list[dict], offers: list[dict]) -> None:
         if cache[line]:
             r["brand_read"] = b
             r["brand"] = cache[line]
+
+
+_CODE = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]{2,}[\s\-]?\d{1,4}[A-Za-z]{0,3}(?![A-Za-z0-9])")
+
+
+def _one_letter_off(key: str, offers: list[dict]) -> list[tuple[dict, str]]:
+    """(2 Dec) «SIGMA20» in the list, «SIGMS20» typed on the site: a code of the same length and the same digits with
+    one letter changed is suggested (never sure)."""
+    if len(key) < 5 or not re.search(r"[A-Z]{3}", key):
+        return []
+    out = []
+    for o in offers:
+        for c in _CODE.findall(o.get("name", "")):
+            ck = model_key(c)
+            if len(ck) == len(key) and ck != key and re.sub(r"\D", "", ck) == re.sub(r"\D", "", key) \
+                    and sum(a != b for a, b in zip(ck, key)) == 1:
+                out.append((o, c))
+                break
+    return out
 
 
 def _dedupe_rows(rows: list[dict]) -> list[dict]:
@@ -521,6 +550,11 @@ def match(rows: list[dict], offers: list[dict], aliases: dict | None = None, big
                 res.update(status="green", how="model", offers=[_brief(hits[0])])
             elif hits:
                 res.update(status="yellow", how="model_many", cands=[_brief(o) for o in hits[:8]])
+            else:
+                near = _one_letter_off(k, offers)
+                if len(near) == 1:
+                    res.update(status="yellow", how="model_typo", offers=[_brief(near[0][0])])
+                    res["note"] = "؛ ".join(x for x in (res.get("note") or "", f"کد سایت «{near[0][1]}» یک حرف با کد لیست فرق دارد؛ بررسی کنید") if x)
         if res["status"] == "new":
             same = _by_brand(r, [o for o in offers if same_by_name(o.get("name", ""), r.get("name", ""))])
             best = _closest(r, same) if len(same) > 1 else []
