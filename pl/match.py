@@ -576,6 +576,8 @@ def _page_settle(out: list[dict], by_id: dict, offers: list[dict]) -> None:
             cur = r["offers"][0].get("offer_id") if r["offers"] else None
             named = by_id.get(str(cur)) if cur else None
             coded = bool(named) and bool(re.search(r"[A-Za-z]{1,5}[\-\s]?\d|مدل\s*[A-Za-z]", str(named.get("name", ""))))
+            # (2 Dec) «SHD» named as «… مدل HSD-617»: the name's product carries ANOTHER code; the code's product wins
+            coded = coded and model_key(code) in model_key(str(named.get("name", "")))
             if r["status"] == "green" and cur != o.get("offer_id") and coded and mine(named):
                 r.update(status="yellow", how="short_code_vs_name", offers=[_brief(o)],
                          cands=[_brief(o)] + [c for c in r["offers"] if c.get("offer_id") != o.get("offer_id")])
