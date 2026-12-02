@@ -111,3 +111,9 @@ def test_one_letter_typo_in_site_code_is_suggested():
               {"offer_id": 2, "name": "مرکز کنترل فلزی سیگما ۲۴ زون مدل SIGMA24 برند آریاک", "sku": "", "toman": 31201000}]
     out = m.match([_row("SIGMA20", "مرکز کنترل سیگما ۲۰ زون بدنه فولادی", 30700000)], offers, use_model=False)["rows"][0]
     assert out["status"] == "yellow" and out["offers"][0]["offer_id"] == 1 and "یک حرف" in out["note"]
+
+
+def test_short_letter_codes_are_not_typos():
+    offers = [{"offer_id": 1, "name": "آژیر فلاشر LED ۲۴ ولت قرمز مدل AVL-24 برند آریاک", "sku": "", "toman": 1455000}]
+    out = m.match([_row("AVX-24", "آژیر فلاشر زنون ۲۴ ولت", 1700000)], offers, use_model=False)["rows"][0]
+    assert not out["offers"] and out.get("how") != "model_typo"

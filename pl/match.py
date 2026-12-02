@@ -473,7 +473,8 @@ _CODE = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]{2,}[\s\-]?\d{1,4}[A-Za-z]{0,3}(?![
 def _one_letter_off(key: str, offers: list[dict]) -> list[tuple[dict, str]]:
     """(2 Dec) «SIGMA20» in the list, «SIGMS20» typed on the site: a code of the same length and the same digits with
     one letter changed is suggested (never sure)."""
-    if len(key) < 5 or not re.search(r"[A-Z]{3}", key):
+    # a word-like code only (SIGMA, not AVX): «AVX-24» and «AVL-24» are a xenon and an LED flasher, not a typo
+    if len(key) < 6 or not re.search(r"[A-Z]{4}", key):
         return []
     out = []
     for o in offers:
