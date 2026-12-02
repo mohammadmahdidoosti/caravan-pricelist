@@ -1126,8 +1126,7 @@ def _check_with_text(files: list[Path], rows: list[dict], unit_hint: str) -> Non
             # the price read is printed on a line holding the code (a sibling «(WC)» line may hold another one)
             if any(int(raw) in ps for ps in _code_lines(pages[r["file"]][0], code)):
                 r["text_ok"] = True
-                if "خواندن دوم" in str(r.get("check") or ""):
-                    r.pop("check", None)
+                r.pop("check", None)                     # the catalog's own text settles any doubt of the reading
                 continue
             if got is not None and len(got) == 1:
                 r["text_ok"] = True                      # the price is the PDF's own printed number
