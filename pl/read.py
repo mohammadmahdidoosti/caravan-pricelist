@@ -739,7 +739,8 @@ def read_lost(got: dict, most: int = 2) -> dict:
             if not pg["parts"]:
                 continue
             n = lost_rows(pg)
-            pg["why"] = "؛ ".join(x for x in (pg.get("why") or "", f"{n} ردیف در خواندن جا افتاده بود") if x)
+            why = re.sub(r"(؛ )?\d+ ردیف در خواندن جا افتاده بود", "", pg.get("why") or "")
+            pg["why"] = "؛ ".join(x for x in (why, f"{n} ردیف در خواندن جا افتاده بود") if x)
             model = pg["readings"][-1][0] if pg["readings"][-1][0] in ladder() else ladder()[-1]
             for k, v in read_stage(pg, model).items():
                 spent[k] = spent.get(k, 0.0) + v

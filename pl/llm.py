@@ -58,6 +58,11 @@ def ask(messages: list, max_tokens: int = 4000, title: str = "Caravan supplier p
         if r.status_code in (429, 500, 502, 503):
             time.sleep(5 * (attempt + 1))
             continue
+        if r.status_code == 400 and "Reasoning is mandatory" in r.text and body["reasoning"].get("enabled") is False:
+            # (2 Dec) gemini-3.6-flash cannot answer without thinking: the least thinking it allows, room for it
+            body["reasoning"] = {"effort": "low"}
+            body["max_tokens"] = max_tokens + 4000
+            continue
         if r.status_code != 200:
             log.warning("model: HTTP %s %s", r.status_code, r.text[:200])
             return None, 0.0
