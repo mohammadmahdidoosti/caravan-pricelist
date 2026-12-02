@@ -50,7 +50,11 @@ def candidates(query: str, n: int = 6) -> list[dict]:
         r = requests.post(SERPER, json={"q": query, "gl": "ir", "num": 20},
                           headers={"X-API-KEY": os.environ.get("SERPER_API_KEY", ""), "Content-Type": "application/json"},
                           timeout=30)
-        items = r.json().get("images") or [] if r.ok else []
+        if not r.ok:
+            # (2 Dec) «Not enough credits» returned nothing and every web photo silently came back empty
+            log.warning("serper %s: %s", r.status_code, r.text[:200])
+            return []
+        items = r.json().get("images") or []
     except (requests.RequestException, ValueError) as e:
         log.info("serper: %s", e)
         return []
