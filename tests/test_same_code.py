@@ -125,3 +125,12 @@ def test_a_maker_in_latin_finds_its_products_in_persian():
             {"offer_id": 3, "name": "دتکتور تسلا مدل SD", "sku": "", "toman": 1, "brand": "تسلا"}]
     r = m.match([_row("24-Zone", "مرکز کنترل ۲۴ زون سری MC5", 35500000, "sens")], offs, use_model=False)["rows"][0]
     assert r["status"] == "green" and r["offers"][0]["offer_id"] == 1
+
+
+def test_a_code_with_the_kind_letters_inside_is_a_suggestion():
+    offs = [{"offer_id": 1, "name": "دتکتور دودی نقطه ای مدل S2-200 برند سنس", "sku": "", "toman": 1650000, "brand": "سنس"},
+            {"offer_id": 2, "name": "دتکتور مولتی سنس مدل S2-CMD-200", "sku": "", "toman": 1296000, "brand": "سنس"}]
+    out = {r["name"]: r for r in m.match(merge(S2), offs, use_model=False)["rows"]}
+    assert out["دتکتور دودی"]["status"] == "green" and out["دتکتور دودی"]["offers"][0]["offer_id"] == 1
+    assert out["دتکتور مولتی"]["status"] == "yellow" and out["دتکتور مولتی"]["offers"][0]["offer_id"] == 2
+    assert out["دتکتور حرارتی ثابت"]["status"] == "new"

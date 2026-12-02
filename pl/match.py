@@ -776,6 +776,27 @@ def _one_offer_one_row(out: list[dict], by_id: dict) -> None:
             r["cands"] = r["offers"][:1]
             r["note"] = "؛ ".join(x for x in (r.get("note") or "", f"هم‌کد با «{o.get('name', '')}» ولی کالای دیگری است؛ کالای جدید") if x)
             r.update(status="new", how="same_code_other", offers=[])
+            fam = _code_family(r, by_id.values())
+            if len(fam) == 1:
+                r.update(status="yellow", how="code_family", offers=[_brief(fam[0])])
+                r["note"] = f"کد هم‌خانواده در سایت: «{fam[0].get('name', '')}»؛ بررسی کنید"
+
+
+def _code_family(row: dict, offers) -> list[dict]:
+    """(2 Dec, سنس) «S2-200 — دتکتور مولتی» is the site's «دتکتور مولتی سنس مدل S2-CMD-200»: the same code with the
+    kind's letters in the middle. Products whose code is the row's code with one more middle part, of the row's kind."""
+    parts = [p for p in re.split(r"[\s\-_/]+", str(row.get("model") or "").upper()) if p]
+    if len(parts) < 2 or not _kinds(row.get("name") or ""):
+        return []
+    out = []
+    for o in offers:
+        for c in re.findall(r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+){2,}", str(o.get("name", ""))):
+            q = c.upper().split("-")
+            if len(q) == len(parts) + 1 and q[0] == parts[0] and q[-1] == parts[-1] \
+                    and _kinds(row.get("name") or "") & _kinds(o.get("name", "")):
+                out.append(o)
+                break
+    return out
 
 
 FAR_PCT = 50.0      # a guess (not a code match) this far from the catalog's price is another product
