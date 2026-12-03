@@ -39,7 +39,9 @@ Return JSON: {"list_date": "<date or month and year printed, e.g. آبان ۱۴�
            "price": "<the price digits exactly as printed, or empty when the row shows no price>",
            "unit": "rial|toman|thousand_toman|thousand_rial|unknown",
            "vat": <true only when the price you copied includes VAT (با احتساب ارزش افزوده) and no price without it is printed>,
-           "stock": "<yes|no from a stock column or words (موجود, ناموجود, 0, ✓, ✗); empty when the page says nothing>"}]}
+           "stock": "<yes|no from a stock column or words (موجود, ناموجود, 0, ✓, ✗), or from a label on the product's
+            own block: a red ribbon, band or stamp reading ناموجود / تمام شد / اتمام موجودی (often vertical text at the
+            page edge beside that product) = no for THAT product only; empty when the page says nothing>"}]}
 One row for EVERY product line, also rows without a model code or without a price.
 GRID TABLES: when a table is a grid (product types down the side, sizes in a column, and several price columns for
 variants such as استیل / آلومینیوم / گالوانیزه), give one row per printed price and build its name from the product

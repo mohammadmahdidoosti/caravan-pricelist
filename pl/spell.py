@@ -25,7 +25,12 @@ TRADE_WORDS = """
 کارت اکسپندر رله آژیر فلاشر دتکتور حرارتی دودی ترکیبی مونوکسید اسپری ریموت اندیکاتور زون مرکز کنترل تلفن کننده
 جوشکاری جوش کریر وایر تغذیه سیم‌جوش اینورتر رکتیفایر ترانس تیگ میگ مگ آرگون پالس پالسی گوجینگ زیرپودری الکترود انبر
 هوابرش برش پلاسما کابل‌جوش تورچ مشعل گاز سلولزی تکفاز سه‌فاز فاز آمپر ولت پرتابل دوبل دبل قفلی دیجیتال آنالوگ
+مینی فرز دیمردار آهنگری سنگبری متوسط پولیش دریل چکشی برقی شارژی پیچ گوشتی گیربکسی بتن کن حالته تخریب کیلویی
+ویبراتور همزن محوره سنباده لرزان اوربیتال مشتی مربعی مستطیلی اره عمود گرد کاشی نجاری اور کارواش ذغالی دینامی
+دیواری کمپرسور بادی بکس منگنه میخکوب بلوور سشوار صنعتی پروفیل اینورتر واقعی وات دسته بلند
 """
+# (3 Dec, لکا) a power-tool list from a pipe-fittings seller: «مینی فرز» became «میلی فرز» and «کارواش دینامی»
+# became «دیواری»; power-tool words are known words, and a row with a real model code keeps its name as read.
 # (2 Dec, نوین تکنیک) «با کریر» (a welder with its wire feeder) became «با کویر» (a desert): welding words are known.
 # (2 Dec) «اکسپندر کارت رله و آژیر» became «کارا» (a fire-extinguisher brand): fire-alarm words are known words.
 
@@ -34,6 +39,7 @@ KNOWN_TYPOS = {"اسپیری": "اسپری", "اسیری": "اسپری", "دکت
 # (26 Nov) «برد» (a board) was «corrected» to «برند» and «وطبقات» stayed one word: elevator words are known words.
 
 _WORD = re.compile(r"^[؀-ۿ]+$")
+_CODED = re.compile(r"^(?=.*[A-Za-z])(?=.*\d)[A-Za-z0-9][A-Za-z0-9\-_/. ]{2,}$|^[0-9۰-۹]{4,6}$")
 
 
 def _near(a: str, b: str) -> bool:
@@ -78,12 +84,15 @@ def fix_names(rows: list[dict], offers: list[dict]) -> int:
     for r in rows:
         name = str(r.get("name") or "")
         parts, notes = [], []
+        # A code beats a name: a row with a real model code (AG115-07, 5179) is matched by its code, so guessing a
+        # word of its name only risks a wrong title on a new product.
+        coded = _CODED.match(str(r.get("model") or "").strip()) is not None
         for tok in norm_text(name).split():
             if tok not in vocab and len(tok) >= 4 and tok.startswith("و") and tok[1:] in vocab:
                 notes.append(f"{tok}←و {tok[1:]}")             # «وطبقات»: «و» stuck to the next word
                 parts.extend(["و", tok[1:]])
                 continue
-            good = KNOWN_TYPOS.get(tok) or fix_word(tok, vocab)
+            good = KNOWN_TYPOS.get(tok) or (None if coded else fix_word(tok, vocab))
             if good:
                 notes.append(f"{tok}←{good}")
                 tok = good
