@@ -205,8 +205,12 @@ def job_index(jid: str, file: str = "", x_pl_token: str | None = Header(None)):
 
 
 @app.get("/jobs/{jid}/photo")
-def job_photo(jid: str, label: str, name: str, q: str = "", web: int = 1, x_pl_token: str | None = Header(None)):
-    """The picture of one row's product, cut from the page the row was read on (label: 'list.pdf ص3' or a file)."""
+def job_photo(jid: str, label: str, name: str, q: str = "", web: int = 1, catalog: int = 1,
+              x_pl_token: str | None = Header(None)):
+    """The picture of one row's product, cut from the page the row was read on (label: 'list.pdf ص3' or a file).
+
+    (5 Dec 2026) catalog=0: the caller takes only a web photo (the catalog's pictures are too small, e.g. Ronix's
+    stock list), so the page is not drawn and no vision call looks for the picture on it: straight to the web."""
     import base64
     from pl.photo import catalog_photo
     _auth(x_pl_token)
@@ -217,11 +221,14 @@ def job_photo(jid: str, label: str, name: str, q: str = "", web: int = 1, x_pl_t
     path = DATA / jid / "files" / fname
     if not path.is_file():
         raise HTTPException(status_code=404, detail="file not in this job")
-    try:
-        pic, box, usd = catalog_photo(path, page, name[:200])
-    except Exception as e:                               # noqa: BLE001
-        log.warning("photo %s %s: %s", jid, label, e)
-        raise HTTPException(status_code=500, detail="photo failed")
+    if not catalog:
+        pic, box, usd = None, None, 0.0
+    else:
+        try:
+            pic, box, usd = catalog_photo(path, page, name[:200])
+        except Exception as e:                           # noqa: BLE001
+            log.warning("photo %s %s: %s", jid, label, e)
+            raise HTTPException(status_code=500, detail="photo failed")
     # (26 Nov) the catalog's picture is small (a messenger poster): a clean photo of the same product from the web
     small, crop = True, None
     if box:

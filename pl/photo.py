@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import io
 import logging
+import threading
+from collections import OrderedDict
 from pathlib import Path
 
 from PIL import Image, ImageOps
@@ -27,11 +29,29 @@ around the picture ONLY: the product's title or any other text under, over or be
 Or {"box": null} when the page shows no picture for that product."""
 
 
+# (5 Dec 2026) pdfium (under pdfplumber) is not thread-safe: four photo requests at once broke it for the whole
+# process («Failed to load document (PDFium: Data format error)» on every PDF until a restart). Renders go one at a
+# time, and a rendered page is kept: a catalog page holds many rows, and each photo request drew it twice at 300 dpi.
+_PDF_LOCK = threading.Lock()
+_PAGES: "OrderedDict[tuple, Image.Image]" = OrderedDict()
+_PAGES_MAX = 6                                           # ~6 pages of 300 dpi A4 in RAM (~25 MB each)
+
+
 def page_image(path: Path, page: int, dpi: int) -> Image.Image:
     if path.suffix.lower() == ".pdf":
-        import pdfplumber
-        with pdfplumber.open(str(path)) as pdf:
-            return pdf.pages[page - 1].to_image(resolution=dpi).original.convert("RGB")
+        key = (str(path), path.stat().st_mtime, page, dpi)
+        with _PDF_LOCK:
+            img = _PAGES.get(key)
+            if img is None:
+                import pdfplumber
+                with pdfplumber.open(str(path)) as pdf:
+                    img = pdf.pages[page - 1].to_image(resolution=dpi).original.convert("RGB")
+                _PAGES[key] = img
+                while len(_PAGES) > _PAGES_MAX:
+                    _PAGES.popitem(last=False)
+            else:
+                _PAGES.move_to_end(key)
+            return img.copy()
     return ImageOps.exif_transpose(Image.open(path)).convert("RGB")
 
 
