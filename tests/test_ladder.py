@@ -35,6 +35,7 @@ def _fake(answers):
 
 def test_page_climbs_until_two_readings_agree(monkeypatch):
     monkeypatch.setenv("PL_MODEL", "deepseek/x")
+    monkeypatch.setenv("PL_LADDER_STRONG", "1")
     ask, calls = _fake({"deepseek/x": [("DZ-SD24", "1750000"), ("DZ-PB24", "1350000")],
                         read.LITE: [("DZ-SD24", "14750000"), ("DZ-PB24", "13750000")],
                         read.STRONG: [("DZ-SD24", "14750000"), ("DZ-PB24", "13750000")]})
@@ -79,3 +80,10 @@ def test_strip_overlap_rows_kept_once_but_variants_stay():
     b = {"rows": [{"model": "DZ-12 Zone", "price": "267000000"}, {"model": "DZ-14 Zone", "price": "274000000"}]}
     rows = read._page_rows([a, b], "p")
     assert [r["model"] for r in rows] == ["DZ-SIF95 (R)", "DZ-SIF95 (W)", "DZ-12 Zone (ABS)", "DZ-14 Zone"]
+
+
+def test_ladder_stops_at_lite_by_default(monkeypatch):
+    """(6 Dec 2026, owner) Gemini Flash costs too much on big pages: the ladder ends at Flash-Lite."""
+    monkeypatch.setenv("PL_MODEL", "deepseek/x")
+    monkeypatch.delenv("PL_LADDER_STRONG", raising=False)
+    assert read.ladder() == ["deepseek/x", read.LITE]

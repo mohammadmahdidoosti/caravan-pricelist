@@ -85,8 +85,10 @@ SMALL_SIDE = 1600       # a picture smaller than this on its long side is enlarg
 
 
 def ladder() -> list[str]:
+    # (6 Dec 2026, owner) Gemini Flash on big pages costs far too much: the ladder stops at Flash-Lite. The strong
+    # model climbs back in only with PL_LADDER_STRONG=1 (web-photo picking still uses it: small calls).
     out = []
-    for m in (llm.model(), LITE, STRONG):
+    for m in (llm.model(), LITE, STRONG if os.environ.get("PL_LADDER_STRONG", "0") == "1" else ""):
         if m and m not in out:
             out.append(m)
     return out if os.environ.get("PL_ESCALATE", "1") != "0" else out[:1]
