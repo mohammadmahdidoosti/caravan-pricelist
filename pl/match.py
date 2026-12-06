@@ -66,7 +66,22 @@ def _other_brand(row: dict, offer: dict) -> str:
         return ""
     if bw & words_nums(ob)[0] or _brand_hits(row, offer) or _same_brand_text(row.get("brand") or "", ob):
         return ""                                    # same brand, or the list's brand is in the product's name
+    if _one_maker(row.get("brand") or "", ob) or _one_maker(row.get("brand") or "", offer.get("name") or ""):
+        return ""                                    # (6 Dec 2026) GitiKala makes نیوپایپ and آذین: one maker
     return ob
+
+
+# (6 Dec 2026, فروشگاه امینی) one factory's brands: the list prints the maker («GitiKala»), the site the brand
+_MAKER_GROUPS = [{"gitikala", "گیتیکالا", "گیتی کالا", "نیوپایپ", "newpipe", "آذین", "آذین لوله", "azin"}]
+
+
+def _one_maker(a: str, b: str) -> bool:
+    na, nb = norm_text(a), norm_text(b)
+    for g in _MAKER_GROUPS:
+        if any(x in na for x in g) and any(x in nb for x in g):
+            return True
+    return False
+
 
 
 _LAT = [("sh", "ش"), ("ch", "چ"), ("kh", "خ"), ("zh", "ژ"), ("gh", "ق"), ("ph", "ف"), ("th", "ت"), ("x", "کس"),
@@ -140,7 +155,8 @@ def _brand_guard(out: list[dict], by_id: dict) -> None:
         res["how"] = (res.get("how") or "") + "_guard"
 
 
-_WORD_SKIP = {"اندازه", "سایز", "سايز", "قطر", "درجه", "میلی", "متر", "mm", "cm", "با", "و", "برند", "مدل", "کد", "عدد"}
+_WORD_SKIP = {"اندازه", "سایز", "سايز", "قطر", "درجه", "میلی", "متر", "mm", "cm", "با", "و", "برند", "مدل", "کد", "عدد",
+              "اینچ", "میلیمتر", "پلاستیکی", "پلاستیک", "رزوه", "دار"}   # (6 Dec 2026) units and describing words
 
 
 # words that make a variant of the same family (thin wall, three-layer)

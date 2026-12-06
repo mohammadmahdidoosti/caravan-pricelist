@@ -50,3 +50,11 @@ def test_equiv_swapped_mm_and_inch_is_same():
     offers = [_o(1, "رابط رو پیچ کوپلی 1×32 نیوپایپ"), _o(2, "رابط رو پیچ کوپلی 3/4×25 نیوپایپ")]
     out = match.match(_r('رابط روپیچ کوپلی 32*1"'), offers, use_model=False)["rows"][0]
     assert out["status"] == "green" and out["offers"][0]["offer_id"] == 1
+
+
+def test_gitikala_list_is_newpipe_site():
+    offers = [dict(_o(1, "زانو ۹۰ درجه روپیچ کوپلی سایز 25 * 1″ برند نیوپایپ"), toman=1100000)]
+    rows = [{"key": "855211326", "model": "855211326", "name": 'زانو ۹۰ درجه کوپلی ۲۵*۱ "', "brand": "GitiKala",
+             "price": "9,642,820", "toman": 964282}]
+    out = match.match(rows, offers, use_model=False)["rows"][0]
+    assert out["status"] == "green" and out["offers"][0]["offer_id"] == 1
