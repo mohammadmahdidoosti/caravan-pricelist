@@ -69,3 +69,14 @@ def test_code_digit_is_outlet_count():
              "price": str(12000000 * d), "toman": 1200000 * d} for d in (4, 5, 6)]
     out = match.match(rows, offers, use_model=False)["rows"]
     assert [(r["status"], r["offers"][0]["offer_id"] if r["offers"] else None) for r in out] == [("green", 4), ("green", 5), ("green", 6)]
+
+
+def test_spellings_and_price_breaks_joint_tie():
+    offers = [dict(_o(1, "زانو ۴۵ درجه پلی پروپیلن تک لایه سایز ۲۰ میلی متر برند آذین لوله", "آذین لوله"), toman=30000)]
+    rows = [{"key": "807231020", "model": "807231020", "name": "زانویی 45 درجه 20", "brand": "گیتاکالا", "price": "300000", "toman": 30000}]
+    assert match.match(rows, offers, use_model=False)["rows"][0]["status"] == "green"
+    offers = [dict(_o(1, "سه راهی توپیچ پرسی سایز 16 * 1/2″ * 16 برند نیوپایپ"), toman=1200000),
+              dict(_o(2, "سه راهی توپیچ کوپلی سایز 16 * 1/2″ * 16 برند نیوپایپ"), toman=450000)]
+    rows = [{"key": "855163602", "model": "855163602", "name": 'سه راهی توپیچ ۱۶*۱/۲"*۱۶', "brand": "GitiKala", "price": "12143340", "toman": 1214334}]
+    out = match.match(rows, offers, use_model=False)["rows"][0]
+    assert out["status"] == "green" and out["offers"][0]["offer_id"] == 1

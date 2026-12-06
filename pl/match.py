@@ -72,7 +72,7 @@ def _other_brand(row: dict, offer: dict) -> str:
 
 
 # (6 Dec 2026, فروشگاه امینی) one factory's brands: the list prints the maker («GitiKala»), the site the brand
-_MAKER_GROUPS = [{"gitikala", "گیتیکالا", "گیتی کالا", "نیوپایپ", "newpipe", "آذین", "آذین لوله", "azin"}]
+_MAKER_GROUPS = [{"gitikala", "گیتیکالا", "گیتی کالا", "گیتاکالا", "گیتا کالا", "نیوپایپ", "newpipe", "آذین", "آذین لوله", "azin"}]
 _MAKER_WORDS = {w for g in _MAKER_GROUPS for x in g for w in x.split()}
 
 
@@ -371,8 +371,13 @@ _SOFT = {"پلاستیکی", "پلاستیک", "رزوه", "دار", "رزوهد
 
 
 def _joined(name: str) -> str:
-    """«رو پیچ» / «تو پیچ» written apart are «روپیچ» / «توپیچ»."""
-    return re.sub(r"(?<!\S)(رو|تو)\s+پیچ(?!\S)", r"\1پیچ", str(name or ""))
+    """«رو پیچ» / «تو پیچ» written apart are «روپیچ» / «توپیچ»; (6 Dec 2026, گیتی‌کالا) one word, two spellings:
+    «زانویی» is «زانو», «سه راه» is «سه راهی», «فلاکه» / «شیرفلکه» are «فلکه» / «شیر فلکه»."""
+    t = re.sub(r"(?<!\S)(رو|تو)\s+پیچ(?!\S)", r"\1پیچ", str(name or ""))
+    t = re.sub(r"(?<!\S)زانویی(?!\S)", "زانو", t)
+    t = re.sub(r"(?<!\S)سه\s*راه(?![یي\w])", "سه راهی", t)
+    t = re.sub(r"فلاکه", "فلکه", t)
+    return re.sub(r"(?<!\S)شیرفلکه", "شیر فلکه", t)
 
 
 def _inch(x: str) -> bool:
@@ -434,6 +439,14 @@ def _equiv_pick(r: dict, offers: list[dict]) -> dict | None:
         return None
     got.sort(key=lambda x: x[0])
     if len(got) > 1 and got[0][0] == got[1][0]:
+        # (6 Dec 2026) the list lost its «اتصالات پرسی / کوپلی» heading: the press and the coupling fitting both fit.
+        # The one whose price is near the row's (±40%) while every other is at least twice as far is the one.
+        t = float(r.get("toman") or 0)
+        tied = [o for e, o in got if e == got[0][0]]
+        near = [o for o in tied if t and o.get("toman") and abs(float(o["toman"]) / t - 1) <= 0.4]
+        far = [o for o in tied if o not in near and t and o.get("toman") and not 0.5 <= float(o["toman"]) / t <= 2]
+        if len(near) == 1 and len(far) == len(tied) - 1:
+            return near[0]
         return None
     return got[0][1]
 
