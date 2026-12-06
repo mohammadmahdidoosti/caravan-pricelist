@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from . import llm
 import math
 
-from .text import FA_DIGITS, COUNT_WORDS, to_toman, code_head, code_tail, contains_model, model_key, norm_text, row_key, same_by_name, weak_key, words_nums
+from .text import FA_DIGITS, COUNT_WORDS, to_toman, code_head, code_tail, contains_model, model_key, name_sig, norm_text, row_key, same_by_name, weak_key, words_nums
 
 log = logging.getLogger(__name__)
 
@@ -676,6 +676,14 @@ def match(rows: list[dict], offers: list[dict], aliases: dict | None = None, big
                 if len(near) == 1:
                     res.update(status="yellow", how="model_typo", offers=[_brief(near[0][0])])
                     res["note"] = "؛ ".join(x for x in (res.get("note") or "", f"کد سایت «{near[0][1]}» یک حرف با کد لیست فرق دارد؛ بررسی کنید") if x)
+        if res["status"] == "new":                       # (6 Dec 2026) the same name, written two ways: sure
+            sig = name_sig(r.get("name", ""))
+            sigs = [(o, name_sig(o.get("name", ""))) for o in offers] if len(sig) >= 6 else []
+            exact = [o for o, s in sigs if s == sig]
+            # another product whose name only adds words («اسپری دود تسلا» for «اسپری دود»): not sure, the usual way
+            longer = [o for o, s in sigs if s != sig and s.startswith(sig)]
+            if len(exact) == 1 and not longer:
+                res.update(status="green", how="name_exact", offers=[_brief(exact[0])])
         if res["status"] == "new":
             same = _by_brand(r, [o for o in offers if same_by_name(o.get("name", ""), r.get("name", ""))])
             best = _closest(r, same) if len(same) > 1 else []

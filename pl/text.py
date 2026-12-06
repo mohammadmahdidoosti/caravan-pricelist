@@ -24,6 +24,20 @@ def norm_text(s: object) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
+def name_sig(s: object) -> str:
+    """(6 Dec 2026, فروشگاه امینی / نیوپایپ) The same product written two ways: the catalog's
+    «تبدیل روپیچ توپیچ روپیچ 3/4" * توپیچ 1/2" (طرح B)» is the site's «تبدیل روپیچ توپیچ سایز روپیچ 3/4″ * توپیچ 1/2″
+    برند نیوپایپ». Inch marks (″ " “ ”), «سایز»/«اندازه», a note in brackets and the «برند …» tail do not count;
+    the words and the sizes, in their order, must be the same."""
+    t = str(s or "").translate(FA_DIGITS).translate(_CHARS)
+    t = re.sub(r"[″“”„‟″]|′′|''", '"', t).replace("×", "*")
+    t = re.sub(r"\([^)]*\)", " ", t)
+    t = re.sub(r"\s+برند\s.*$", " ", t)
+    t = re.sub(r"(?<!\S)(?:سایز|اندازه)(?!\S)", " ", t)
+    t = _DIACRITICS.sub("", t).lower()
+    return re.sub(r"[\s\"'\-–_.,:،]+", "", t)
+
+
 def model_key(s) -> str:
     """'VR2402-BCK', 'vr 2402 bck' and 'VR2402BCK' are one model."""
     return re.sub(r"[^A-Z0-9]", "", str(s or "").translate(FA_DIGITS).upper())
