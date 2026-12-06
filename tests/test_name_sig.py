@@ -21,3 +21,32 @@ def test_exact_name_is_green():
     rows = [{"key": "N1", "model": "", "name": 'تبدیل روپیچ توپیچ روپیچ 3/4" * توپیچ 1/2"', "price": "5,599,440", "toman": 559944}]
     out = match.match(rows, offers, use_model=False)["rows"][0]
     assert out["status"] == "green" and out["offers"][0]["offer_id"] == 1
+
+
+def _o(i, name, brand="نیوپایپ"):
+    return {"offer_id": i, "name": name, "brand": brand, "toman": 50000}
+
+
+def _r(name):
+    return [{"key": "N" + str(abs(hash(name)))[:8], "model": "", "name": name, "price": "349,470", "toman": 34947}]
+
+
+def test_equiv_other_unit_colour_and_extra_words():
+    offers = [_o(1, "درپوش رزوه دار پایه بلند آبی 25mm(3/4) آذین و نیوپایپ"),
+              _o(2, "درپوش رزوه دار پایه بلند قرمز 25mm(3/4) آذین و نیوپایپ"),
+              _o(3, "درپوش رزوه دار پایه بلند آبی 20mm(1/2) آذین و نیوپایپ")]
+    out = match.match(_r("درپوش پایه بلند پلاستیکی آبی 3/4"), offers, use_model=False)["rows"][0]
+    assert out["status"] == "green" and out["offers"][0]["offer_id"] == 1
+
+
+def test_equiv_never_press_for_coupling_nor_swapped_inches():
+    offers = [_o(1, "رابط روپیچ پرسی سایز 20 * 1/2″ برند نیوپایپ")]
+    assert match.match(_r('رابط روپیچ کوپلی 20*1/2"'), offers, use_model=False)["rows"][0]["status"] != "green"
+    offers = [_o(2, "تبدیل روپیچ توپیچ سایز روپیچ 1 1/4″ * توپیچ 1″ برند نیوپایپ")]
+    assert match.match(_r('تبدیل روپیچ توپیچ روپیچ 1" * توپیچ 1 1/4"'), offers, use_model=False)["rows"][0]["status"] != "green"
+
+
+def test_equiv_swapped_mm_and_inch_is_same():
+    offers = [_o(1, "رابط رو پیچ کوپلی 1×32 نیوپایپ"), _o(2, "رابط رو پیچ کوپلی 3/4×25 نیوپایپ")]
+    out = match.match(_r('رابط روپیچ کوپلی 32*1"'), offers, use_model=False)["rows"][0]
+    assert out["status"] == "green" and out["offers"][0]["offer_id"] == 1

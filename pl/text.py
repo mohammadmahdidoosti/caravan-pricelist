@@ -31,7 +31,7 @@ def name_sig(s: object) -> str:
     the words and the sizes, in their order, must be the same."""
     t = str(s or "").translate(FA_DIGITS).translate(_CHARS)
     t = re.sub(r"[″“”„‟″]|′′|''", '"', t).replace("×", "*")
-    t = re.sub(r"\([^)]*\)", " ", t)
+    t = re.sub(r"\(([^)]*)\)", lambda m: f" {m.group(1)} " if re.search(r"\d", m.group(1)) else " ", t)   # «25mm(3/4)» keeps its size
     t = re.sub(r"\s+برند\s.*$", " ", t)
     t = re.sub(r"(?<!\S)(?:سایز|اندازه)(?!\S)", " ", t)
     t = _DIACRITICS.sub("", t).lower()

@@ -345,6 +345,82 @@ _SUBKIND = {"خم", "دو", "کوپله", "ترمزدار", "تخت", "پله", 
             "بلند", "یکطرفه", "دوطرفه", "اکونومی", "اقتصادی"}   # (26 Nov) an economy panel is a cheaper product
 
 
+# (6 Dec 2026, owner, فروشگاه امینی) The catalog's «درپوش پایه بلند پلاستیکی آبی 3/4» is the site's «درپوش رزوه دار
+# پایه بلند آبی 25mm(3/4) آذین و نیوپایپ»: the same kind, colour, joint and size, written differently.
+_COLORS = {"آبی", "قرمز", "سفید", "مشکی", "زرد", "سبز", "طوسی", "خاکستری", "نارنجی", "سیاه"}
+_JOINTS = {"پرسی", "کوپلی", "کلمپی"}
+_THREADS = {"روپیچ", "توپیچ"}
+_SOFT = {"پلاستیکی", "پلاستیک", "رزوه", "دار", "رزوهدار", "رزوه‌دار", "اتصال", "مخصوص"}
+
+
+def _joined(name: str) -> str:
+    """«رو پیچ» / «تو پیچ» written apart are «روپیچ» / «توپیچ»."""
+    return re.sub(r"(?<!\S)(رو|تو)\s+پیچ(?!\S)", r"\1پیچ", str(name or ""))
+
+
+def _inch(x: str) -> bool:
+    return "/" in x or (x.isdigit() and int(x) <= 4)
+
+
+def _ordered_inches(text: str, keep: set) -> list:
+    t = norm_text(text)
+    t = re.sub(r"(?<![\d.])(\d+)\s+(\d+)\s*/\s*(\d+)", r"\1-\2/\3", t)
+    return [x for x in re.findall(r"\d+-\d+/\d+|\d+/\d+|\d+", t) if x in keep and _inch(x)]
+
+
+def _order_clash(r: dict, o: dict) -> bool:
+    """(6 Dec 2026) Two inch sizes in another order are another fitting: روپیچ 1 * توپیچ 1 1/4 ≠ روپیچ 1 1/4 * توپیچ 1."""
+    _, rn = words_nums(_joined(r.get("name", "")))
+    ri = _ordered_inches(_joined(r.get("name", "")), rn)
+    return len(set(ri)) >= 2 and _ordered_inches(_joined(o.get("name", "")), set(ri)) != ri
+
+
+def _equiv(r: dict, o: dict) -> int:
+    """-1 when the product is not the row's; else how many words the product's name adds (fewer is closer)."""
+    rw, rn = words_nums(_joined(r.get("name", "")))
+    ow, on = words_nums(_joined(o.get("name", "")))
+    if not rn or not rn <= on:
+        return -1
+    extra = on - rn
+    if extra:   # the other unit of the same size only («25» beside «3/4»)
+        r_inch, r_mm = any(_inch(x) for x in rn), any(not _inch(x) for x in rn)
+        if len(extra) > len(rn) or any((_inch(x) and r_inch) or (not _inch(x) and r_mm) for x in extra):
+            return -1
+    ri = _ordered_inches(_joined(r.get("name", "")), rn)
+    if len(set(ri)) >= 2 and _ordered_inches(o.get("name", ""), set(ri)) != ri:
+        return -1                                        # روپیچ 1 * توپیچ 1 1/4 is not روپیچ 1 1/4 * توپیچ 1
+    rc, oc = rw & _COLORS, ow & _COLORS
+    if rc and rc != oc:
+        return -1
+    rj, oj = rw & _JOINTS, ow & _JOINTS
+    if rj and rj != oj:
+        return -1                                        # پرسی is never کوپلی
+    if not (rw & _THREADS) <= (ow & _THREADS):
+        return -1
+    skip = _COLORS | _JOINTS | _THREADS | _SOFT | _WORD_SKIP | set(_brand_words(r))
+    main = [w for w in norm_text(_joined(r.get("name", ""))).split() if w in rw and w not in skip]
+    if not main or not all(any(_near(w, x) for x in ow) for w in main):
+        return -1
+    head = norm_text(_joined(o.get("name", ""))).split()
+    if not head or not _near(main[0], head[0]):
+        return -1
+    return len([w for w in ow if w not in rw and w not in skip])
+
+
+def _equiv_pick(r: dict, offers: list[dict]) -> dict | None:
+    got = [(e, o) for o in offers for e in (_equiv(r, o),) if e >= 0]
+    if len(got) > 1:
+        mine = _by_brand(r, [o for _, o in got])
+        if 0 < len(mine) < len(got):
+            got = [(e, o) for e, o in got if o in mine]
+    if not got:
+        return None
+    got.sort(key=lambda x: x[0])
+    if len(got) > 1 and got[0][0] == got[1][0]:
+        return None
+    return got[0][1]
+
+
 def _same_kind(row: dict, offer: dict) -> bool:
     """The row's kind is the product's kind: the first word before any number is in the product's name (سوکت is not
     رابط), and a word that makes another kind of the same family (خم, دو سر کوپله, تبدیل, H ...) is in both names
@@ -684,8 +760,12 @@ def match(rows: list[dict], offers: list[dict], aliases: dict | None = None, big
             longer = [o for o, s in sigs if s != sig and s.startswith(sig)]
             if len(exact) == 1 and not longer:
                 res.update(status="green", how="name_exact", offers=[_brief(exact[0])])
+            else:
+                eq = _equiv_pick(r, offers)
+                if eq is not None:
+                    res.update(status="green", how="name_equiv", offers=[_brief(eq)])
         if res["status"] == "new":
-            same = _by_brand(r, [o for o in offers if same_by_name(o.get("name", ""), r.get("name", ""))])
+            same = _by_brand(r, [o for o in offers if same_by_name(o.get("name", ""), r.get("name", "")) and not _order_clash(r, o)])
             best = _closest(r, same) if len(same) > 1 else []
             if len(same) == 1 or best:
                 res.update(status="green", how="name", offers=[_brief((best or same)[0])])
