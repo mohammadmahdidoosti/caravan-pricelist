@@ -58,3 +58,14 @@ def test_gitikala_list_is_newpipe_site():
              "price": "9,642,820", "toman": 964282}]
     out = match.match(rows, offers, use_model=False)["rows"][0]
     assert out["status"] == "green" and out["offers"][0]["offer_id"] == 1
+
+
+def test_code_digit_is_outlet_count():
+    name = "نیوکلکتور کوپلی همراه با شیر تنظیم (دسته آبی و قرمز)"
+    offers = [dict(_o(i, f'نیوکلکتور کوپلی همراه با شیر تنظیم (دسته آبی و قرمز) سایز (1" * 16) {i}b برند نیوپایپ'), toman=1200000 * i)
+              for i in range(2, 9)]
+    offers.append(dict(_o(99, 'نیوکلکتور کوپلی همراه با شیر تنظیم سایز (1" * 16) 4b برند نیوپایپ'), toman=30000000))
+    rows = [{"key": f"85531230{d}", "model": f"85531230{d}", "name": name, "brand": "GitiKala",
+             "price": str(12000000 * d), "toman": 1200000 * d} for d in (4, 5, 6)]
+    out = match.match(rows, offers, use_model=False)["rows"]
+    assert [(r["status"], r["offers"][0]["offer_id"] if r["offers"] else None) for r in out] == [("green", 4), ("green", 5), ("green", 6)]

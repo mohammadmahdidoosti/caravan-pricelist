@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from . import llm
 import math
 
-from .text import FA_DIGITS, COUNT_WORDS, to_toman, code_head, code_tail, contains_model, model_key, name_sig, norm_text, row_key, same_by_name, weak_key, words_nums
+from .text import FA_DIGITS, GENERIC_WORDS, COUNT_WORDS, to_toman, code_head, code_tail, contains_model, model_key, name_sig, norm_text, row_key, same_by_name, weak_key, words_nums
 
 log = logging.getLogger(__name__)
 
@@ -73,6 +73,7 @@ def _other_brand(row: dict, offer: dict) -> str:
 
 # (6 Dec 2026, فروشگاه امینی) one factory's brands: the list prints the maker («GitiKala»), the site the brand
 _MAKER_GROUPS = [{"gitikala", "گیتیکالا", "گیتی کالا", "نیوپایپ", "newpipe", "آذین", "آذین لوله", "azin"}]
+_MAKER_WORDS = {w for g in _MAKER_GROUPS for x in g for w in x.split()}
 
 
 def _one_maker(a: str, b: str) -> bool:
@@ -435,6 +436,50 @@ def _equiv_pick(r: dict, offers: list[dict]) -> dict | None:
     if len(got) > 1 and got[0][0] == got[1][0]:
         return None
     return got[0][1]
+
+
+_NB = re.compile(r"(?<![\w])(\d{1,2})\s*b(?![a-z])", re.I)
+
+
+def _plain_words(name: str, extra_skip: set) -> set:
+    t = _NB.sub(" ", norm_text(_joined(name)))
+    return {w for w in re.sub(r"[\d*×/\-\"'′″.]+", " ", t).split()
+            if len(w) > 1 and w not in _WORD_SKIP and w not in GENERIC_WORDS and w not in extra_skip}
+
+
+def _code_digit_settle(out: list[dict], offers: list[dict]) -> None:
+    """(6 Dec 2026, نیوپایپ / فروشگاه امینی) «نیوکلکتور کوپلی همراه با شیر تنظیم» was read without its «(4b)» column:
+    five rows of one name, codes 855312304…308. The code's last digit is the outlet count, and the seller's products
+    differ only in «3b/4b/5b…». A run of rows of one name with no «Nb», codes one apart, each takes the product whose
+    «Nb» is its code's last digit, when exactly one product has those words and nothing more."""
+    from collections import defaultdict
+    groups = defaultdict(list)
+    for res in out:
+        k = str(res.get("key") or "").split("~")[0]
+        if res["status"] == "green" or not re.fullmatch(r"\d{6,}", k) or _NB.search(res.get("name") or ""):
+            continue
+        groups[(name_sig(res.get("name") or ""), k[:-1])].append((int(k[-1]), res))
+    for (_, _), rows in groups.items():
+        digits = sorted(d for d, _ in rows)
+        if len(rows) < 2 or len(set(digits)) != len(digits) or digits[-1] - digits[0] != len(digits) - 1:
+            continue                                     # one name, codes one apart: a run of sizes
+        r0 = rows[0][1]
+        skip = set(_brand_words(r0)) | {"برند"}
+        want = _plain_words(r0.get("name") or "", skip)
+        if not want:
+            continue
+        by_n = defaultdict(list)
+        for o in offers:
+            m = _NB.search(norm_text(o.get("name") or ""))
+            if not m:
+                continue
+            ow = _plain_words(o.get("name") or "", skip | set(norm_text(o.get("brand") or "").split()) | _MAKER_WORDS)
+            if want == ow:                               # the same words, nothing more (another series adds words)
+                by_n[int(m.group(1))].append(o)
+        for d, res in rows:
+            hit = by_n.get(d, [])
+            if len(hit) == 1:
+                res.update(status="green", how="code_digit", offers=[_brief(hit[0])], cands=[])
 
 
 def _same_kind(row: dict, offer: dict) -> bool:
@@ -819,6 +864,7 @@ def match(rows: list[dict], offers: list[dict], aliases: dict | None = None, big
                     res.update(status="yellow", how="model_pick_many", cands=[_brief(o) for o in chosen])
 
     offers = all_offers
+    _code_digit_settle(out, all_offers)
     _page_settle(out, by_id, all_offers)
     _brand_guard(out, by_id)
     _word_guard(out, by_id, offers)
