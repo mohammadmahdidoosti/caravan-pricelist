@@ -295,7 +295,9 @@ def table_rows(f: Path) -> list[dict]:
             return got
     prices = [i for i, h in enumerate(head) if _is(h, "قیمت", "price", "مبلغ", "فی")]
     names = [i for i, h in enumerate(head) if _is(h, "نام", "شرح", "عنوان", "name", "product", "کالا", "محصول")
-             and i not in prices]
+             and i not in prices and not (_is(h, "کد", "code", "sku") and not _is(h, "نام", "name", "شرح"))]
+    # (8 Dec 2026, ابزار گلد) a «برند» column: each row's maker (the matcher keeps other makers apart)
+    brand_col = next((i for i, h in enumerate(head) if _is(h, "برند", "brand", "سازنده") and i not in prices), None)
     models = [i for i, h in enumerate(head) if _is(h, "مدل", "model", "کد", "code") and i not in prices and i not in names]
     anchors = names or models
     if not anchors or not prices:
@@ -332,8 +334,9 @@ def table_rows(f: Path) -> list[dict]:
                 stock = "no"
             if not price and not stock:
                 continue
-            out.append({"brand": "", "model": model, "name": name, "price": price, "unit": unit, "stock": stock,
-                        "vat": "", "list_date": ""})
+            brand = str(row[brand_col]).strip() if brand_col is not None and row[brand_col] is not None else ""
+            out.append({"brand": "" if brand.lower() in ("nan", "none") else brand, "model": model, "name": name,
+                        "price": price, "unit": unit, "stock": stock, "vat": "", "list_date": ""})
     return out
 
 

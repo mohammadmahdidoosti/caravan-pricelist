@@ -165,6 +165,35 @@ _WORD_SKIP = {"اندازه", "سایز", "سايز", "قطر", "درجه", "م�
 _QUALIFIERS = {"نازک", "ضخیم", "rct", "pp-rct", "pert", "pex", "سه", "پنج", "لایه", "تلفیقی", "مغزی", "بست", "دوقلو"}
 
 
+_SET_WORDS = {"کیت", "ست", "باتری", "باطری", "شارژر", "دوباتری", "دوباطری", "تک", "بدون"}
+_MODEL_TOK = re.compile(r"[A-Za-z]*\d[A-Za-z0-9]*(?:[\s\-/.]+[A-Za-z0-9]+)*", re.I)
+
+
+def _models(name: str) -> set:
+    """Letter+digit model codes of a name, joined («GSB 18V-150 C» -> GSB18V150C, «8910-40V» -> 891040V)."""
+    t = str(name or "").translate(FA_DIGITS)
+    out = set()
+    for m in re.finditer(r"(?<![A-Za-z0-9])([A-Za-z]{0,5}[\s\-]?\d[A-Za-z0-9]*(?:[\s\-/.]{1,2}[A-Za-z0-9]+){0,4})", t):
+        k = re.sub(r"[\s\-/.]", "", m.group(1)).upper()
+        if len(k) >= 5 and re.search(r"[A-Z]", k) and re.search(r"\d", k):
+            out.add(k)
+    return out
+
+
+def _shared_model(a: str, b: str) -> bool:
+    ka = _models(a)
+    if not ka:
+        return False
+    tb = re.sub(r"[\s\-/.]", "", str(b or "").translate(FA_DIGITS)).upper()
+    return any(re.search(r"(?<![A-Z0-9])" + re.escape(k) + r"(?![0-9])", tb) or k in tb for k in ka)
+
+
+def _model_clash(a: str, b: str) -> bool:
+    """(8 Dec 2026) Both names carry a letter+digit model and they differ (GSA185-LI is not GST 185-LI)."""
+    ma, mb = _models(a), _models(b)
+    return bool(ma and mb) and not (_shared_model(a, b) or _shared_model(b, a))
+
+
 def _word_guard(out: list[dict], by_id: dict, offers: list[dict]) -> None:
     """(27 Nov, روکا گستر) «لوله تک لایه (نازک) PP-RCT» was offered «لوله تک لایه», «پل سه لایه» «پل», «شیر فلکه بست
     دار» «شیر فلکه», «مهره ماسوره تلفیقی مغزی» «مهره ماسوره»: another product of the same family. A row whose name
@@ -187,6 +216,12 @@ def _word_guard(out: list[dict], by_id: dict, offers: list[dict]) -> None:
                 and not any(_near(w, x) for x in ow) and w.replace("\u200c", "") not in flat
                 and (w in _QUALIFIERS or seen[w] >= 2)]
         if not miss:
+            continue
+        # (8 Dec 2026, ابزار گلد) «دریل پیچ گوشتی شارژی مدل GSB 18V-150 C بوش اصلی» is the site's «دریل شارژی بوش
+        # GSB 18V-150 C»: a long letter+digit model both names carry is the product; describing words do not move it.
+        # A set word («کیت», «دو باتری») still does: the kit is another product of the same model.
+        if _shared_model(res.get("name") or "", o.get("name") or "") and not (set(miss) & (_QUALIFIERS | _SET_WORDS)) \
+                and not (_SET_WORDS & (set(norm_text(o.get("name") or "").split()) - set(norm_text(res.get("name") or "").split()))):
             continue
         if res.get("how") == "short_code" and not _kind_clash(res.get("name") or "", on):
             continue          # (2 Dec) «SD — دتکتور دودی اپتیکال» is Tesla's «دتکتور دود متعارف مدل SD»: its code, its kind
@@ -840,8 +875,19 @@ def match(rows: list[dict], offers: list[dict], aliases: dict | None = None, big
                 eq = _equiv_pick(r, offers)
                 if eq is not None:
                     res.update(status="green", how="name_equiv", offers=[_brief(eq)])
+        if res["status"] == "new" and _models(r.get("name", "")):
+            # (8 Dec 2026, ابزار گلد) no code column, but the name carries a long letter+digit model («GSB 18V-150 C»,
+            # «8910-40V»): the product with that model is the row's; a kit («کیت», «دو باتری») only when the row is one.
+            rw = set(norm_text(r.get("name", "")).split())
+            hits = _by_brand(r, [o for o in offers if _shared_model(r.get("name", ""), o.get("name", ""))
+                                 and not (_SET_WORDS & (set(o["_nn"].split()) - rw))])
+            if len(hits) == 1:
+                res.update(status="green", how="name_model", offers=[_brief(hits[0])])
+            elif hits:
+                res.update(status="yellow", how="name_model_many", cands=[_brief(o) for o in hits[:8]])
         if res["status"] == "new":
-            same = _by_brand(r, [o for o in offers if same_by_name(o.get("name", ""), r.get("name", "")) and not _order_clash(r, o)])
+            same = _by_brand(r, [o for o in offers if same_by_name(o.get("name", ""), r.get("name", "")) and not _order_clash(r, o)
+                                 and not _model_clash(r.get("name", ""), o.get("name", ""))])
             best = _closest(r, same) if len(same) > 1 else []
             if len(same) == 1 or best:
                 res.update(status="green", how="name", offers=[_brief((best or same)[0])])
