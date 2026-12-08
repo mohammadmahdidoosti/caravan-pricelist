@@ -14,6 +14,7 @@ GENERIC_WORDS = {"مدل", "برند", "سری", "با", "و", "به", "همرا
                  "خرید", "دستگاه", "کیت", "ست", "جدید", "حرفه ای", "صنعتی", "پرتابل", "نوع", "از"}
 
 
+@lru_cache(maxsize=300000)
 def norm_text(s: object) -> str:
     """Lowercase, one form of Persian letters and digits, no punctuation, single spaces."""
     if s is None:
@@ -24,6 +25,7 @@ def norm_text(s: object) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
+@lru_cache(maxsize=300000)
 def name_sig(s: object) -> str:
     """(6 Dec 2026, فروشگاه امینی / نیوپایپ) The same product written two ways: the catalog's
     «تبدیل روپیچ توپیچ روپیچ 3/4" * توپیچ 1/2" (طرح B)» is the site's «تبدیل روپیچ توپیچ سایز روپیچ 3/4″ * توپیچ 1/2″
@@ -98,7 +100,7 @@ _FRAC = re.compile(r"(?<![\d.])(?:(\d+)\s+)?(\d+)\s*/\s*(\d+)(?![\d.])")
 COUNT_WORDS = {"یک", "دو", "سه", "چهار", "پنج", "شش", "هفت", "هشت", "تک", "دوبل"}
 
 
-@lru_cache(maxsize=50000)
+@lru_cache(maxsize=300000)
 def words_nums(text: str) -> tuple[frozenset, frozenset]:
     """Words and numbers of a name (cached: a big supplier's 3800 names are compared with every row)."""
     w, n = _words_nums(text)

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import re
+from functools import lru_cache
 from concurrent.futures import ThreadPoolExecutor
 
 from . import llm
@@ -370,6 +371,7 @@ _THREADS = {"روپیچ", "توپیچ"}
 _SOFT = {"پلاستیکی", "پلاستیک", "رزوه", "دار", "رزوهدار", "رزوه‌دار", "اتصال", "مخصوص"}
 
 
+@lru_cache(maxsize=300000)
 def _joined(name: str) -> str:
     """«رو پیچ» / «تو پیچ» written apart are «روپیچ» / «توپیچ»; (6 Dec 2026, گیتی‌کالا) one word, two spellings:
     «زانویی» is «زانو», «سه راه» is «سه راهی», «فلاکه» / «شیرفلکه» are «فلکه» / «شیر فلکه»."""
