@@ -169,7 +169,8 @@ _SET_WORDS = {"کیت", "ست", "باتری", "باطری", "شارژر", "دو�
 _MODEL_TOK = re.compile(r"[A-Za-z]*\d[A-Za-z0-9]*(?:[\s\-/.]+[A-Za-z0-9]+)*", re.I)
 
 
-def _models(name: str) -> set:
+@lru_cache(maxsize=300000)
+def _models(name: str) -> frozenset:
     """Letter+digit model codes of a name, joined («GSB 18V-150 C» -> GSB18V150C, «8910-40V» -> 891040V)."""
     t = str(name or "").translate(FA_DIGITS)
     out = set()
@@ -177,15 +178,20 @@ def _models(name: str) -> set:
         k = re.sub(r"[\s\-/.]", "", m.group(1)).upper()
         if len(k) >= 5 and re.search(r"[A-Z]", k) and re.search(r"\d", k):
             out.add(k)
-    return out
+    return frozenset(out)
+
+
+@lru_cache(maxsize=300000)
+def _flat(b: str) -> str:
+    return re.sub(r"[\s\-/.]", "", str(b or "").translate(FA_DIGITS)).upper()
 
 
 def _shared_model(a: str, b: str) -> bool:
     ka = _models(a)
     if not ka:
         return False
-    tb = re.sub(r"[\s\-/.]", "", str(b or "").translate(FA_DIGITS)).upper()
-    return any(re.search(r"(?<![A-Z0-9])" + re.escape(k) + r"(?![0-9])", tb) or k in tb for k in ka)
+    tb = _flat(b)
+    return any(k in tb for k in ka)
 
 
 def _model_clash(a: str, b: str) -> bool:
