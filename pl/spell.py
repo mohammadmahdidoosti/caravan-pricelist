@@ -83,6 +83,10 @@ def fix_names(rows: list[dict], offers: list[dict]) -> int:
     changed = 0
     for r in rows:
         name = str(r.get("name") or "")
+        # (8 Dec 2026, ابزار گلد) An Excel/CSV cell is typed text, not a picture misread: «کاماک» (a real brand) was
+        # «corrected» to «کامان» on 13 rows. Words of a table file are never changed.
+        if str(r.get("file") or "").lower().endswith((".xlsx", ".xlsm", ".xls", ".csv")):
+            continue
         parts, notes = [], []
         # A code beats a name: a row with a real model code (AG115-07, 5179) is matched by its code, so guessing a
         # word of its name only risks a wrong title on a new product.

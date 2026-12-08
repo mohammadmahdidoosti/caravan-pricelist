@@ -40,3 +40,11 @@ class NameModel(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TableNamesKept(unittest.TestCase):
+    def test_csv_row_is_not_spell_fixed(self):
+        from pl.spell import fix_names
+        rows = [{"name": "فرز سنگ بری 2200 وات کاماک مدل KT13553", "file": "gold.csv", "model": ""}]
+        fix_names(rows, [{"name": "سشوار کامان"}, {"name": "دریل کامان"}])
+        self.assertIn("کاماک", rows[0]["name"])
